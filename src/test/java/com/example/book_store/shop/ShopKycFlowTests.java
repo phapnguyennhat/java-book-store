@@ -18,8 +18,12 @@ import java.net.http.HttpResponse;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.everyItem;
+import static org.hamcrest.Matchers.greaterThanOrEqualTo;
 import static org.hamcrest.Matchers.is;
+import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.oneOf;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -102,7 +106,7 @@ class ShopKycFlowTests {
         // admin area is ADMIN only
         mvc.perform(get("/api/admin/kyc").cookie(seller)).andExpect(status().isForbidden());
         Cookie admin = admin();
-        mvc.perform(get("/api/admin/kyc?size=2000&sort=nope").cookie(admin)).andExpect(status().isOk())
+        mvc.perform(get("/api/admin/kyc?status=PENDING&size=2000&sort=nope").cookie(admin)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.page.size").value(100)) // capped
                 .andExpect(jsonPath("$.content[*].status", everyItem(is("PENDING"))));
         mvc.perform(get("/api/admin/kyc/" + shopId).cookie(admin)).andExpect(jsonPath("$.legalName").value("Nguyễn Văn An"));
@@ -133,6 +137,54 @@ class ShopKycFlowTests {
         mvc.perform(get("/api/shops/" + slug)).andExpect(status().isOk())
                 .andExpect(jsonPath("$.name").value("Nhà sách An"))
                 .andExpect(jsonPath("$.pickupAddress").doesNotExist());
+
+        // no book API yet, so seed two straight into the table for the admin list's count
+        jdbc.update("insert into books (title, author, shop_id) values ('A', 'X', ?), ('B', 'Y', ?)", Long.parseLong(shopId), Long.parseLong(shopId));
+        // admin list (no status = every submitted KYC) carries the shop's contact details; counts cover all three
+        mvc.perform(get("/api/admin/kyc?size=100").cookie(admin))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")].email").value(contains("shop@test.com")))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")].locked").value(contains(false)))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")].bookCount").value(contains(2)))
+                .andExpect(jsonPath("$.content[*].status", everyItem(is(oneOf("PENDING", "APPROVED", "REJECTED")))));
+        // whitelisted sorts work (status in workflow order), unknown ones are ignored
+        mvc.perform(get("/api/admin/kyc?size=100&sort=status,desc&sort=name").cookie(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].status").value(not("PENDING")));
+        for (String key : new String[]{"name,desc", "email", "books", "createdAt,desc", "submittedAt", "nope"}) {
+            mvc.perform(get("/api/admin/kyc?sort=" + key).cookie(admin)).andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/admin/kyc?size=100&sort=books,desc").cookie(admin))
+                .andExpect(jsonPath("$.content[0].bookCount").value(greaterThanOrEqualTo(2))); // ours has 2
+        mvc.perform(get("/api/admin/kyc?size=100&sort=createdAt,desc").cookie(admin))
+                .andExpect(jsonPath("$.content[0].shopId").value(Long.parseLong(shopId))); // the newest shop
+        // search: name (any case), email or phone, "contains"; wildcards match literally; capped length
+        mvc.perform(get("/api/admin/kyc?size=100&q=SÁCH AN").cookie(admin))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")]").isNotEmpty());
+        mvc.perform(get("/api/admin/kyc?size=100&q=" + slug).cookie(admin)) // the slug is in no searched field
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")]").isEmpty());
+        mvc.perform(get("/api/admin/kyc?size=100&q=901234").cookie(admin))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")]").isNotEmpty());
+        mvc.perform(get("/api/admin/kyc?size=100&q=shop@test").cookie(admin))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")]").isNotEmpty());
+        mvc.perform(get("/api/admin/kyc?q=%25").cookie(admin)).andExpect(jsonPath("$.page.totalElements").value(0));
+        mvc.perform(get("/api/admin/kyc?q=" + "x".repeat(101)).cookie(admin)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/admin/kyc/counts").cookie(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.APPROVED").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.PENDING").isNumber()).andExpect(jsonPath("$.REJECTED").isNumber())
+                .andExpect(jsonPath("$.DRAFT").doesNotExist());
+
+        // lock hides the shop from the storefront (idempotent), unlock brings it back; admins only
+        String lock = "/api/admin/shops/" + shopId + "/lock";
+        mvc.perform(post(lock).cookie(seller)).andExpect(status().isForbidden());
+        mvc.perform(post(lock).cookie(admin)).andExpect(status().isNoContent());
+        mvc.perform(post(lock).cookie(admin)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/shops/" + slug)).andExpect(status().isNotFound());
+        mvc.perform(get("/api/admin/kyc?locked=true&size=100").cookie(admin))
+                .andExpect(jsonPath("$.content[*].locked", everyItem(is(true))))
+                .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")]").isNotEmpty());
+        mvc.perform(get("/api/admin/kyc/counts").cookie(admin)).andExpect(jsonPath("$.LOCKED").value(greaterThanOrEqualTo(1)));
+        mvc.perform(post("/api/admin/shops/" + shopId + "/unlock").cookie(admin)).andExpect(status().isNoContent());
+        mvc.perform(get("/api/shops/" + slug)).andExpect(status().isOk());
+        mvc.perform(post("/api/admin/shops/0/lock").cookie(admin)).andExpect(status().isNotFound());
     }
 
     @Test

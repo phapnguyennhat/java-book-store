@@ -43,12 +43,18 @@ class ShopService {
         return MyShopResponse.of(shop, kycs.findById(shop.getId()).orElse(null));
     }
 
-    /** Only shops whose KYC is approved are public; anything else looks like it does not exist. */
+    /** Only approved, unlocked shops are public; anything else looks like it does not exist. */
     @Transactional(readOnly = true)
     ShopResponse publicBySlug(String slug) {
-        return shops.findBySlug(slug)
+        return shops.findBySlug(slug).filter(s -> !s.isLocked())
                 .filter(s -> kycs.findById(s.getId()).map(k -> k.getStatus() == KycStatus.APPROVED).orElse(false))
                 .map(ShopResponse::of).orElseThrow(ShopService::notFound);
+    }
+
+    /** Admin lock/unlock. Idempotent: locking a locked shop is not an error. */
+    @Transactional
+    void setLocked(Long shopId, boolean locked) {
+        shops.findById(shopId).orElseThrow(ShopService::notFound).setLocked(locked);
     }
 
     Shop owned(Long ownerId) {

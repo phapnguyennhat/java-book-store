@@ -99,8 +99,9 @@ record KycResponse(Long shopId, SellerType sellerType, KycStatus status, String 
                    Instant submittedAt, Instant reviewedAt, String rejectionReason) {
 }
 
-record KycSummary(Long shopId, String shopName, SellerType sellerType, String legalName, KycStatus status,
-                  Instant submittedAt) {
+/** Admin list row: the shop's contact details next to its KYC state. */
+record KycSummary(Long shopId, String shopName, String email, String phone, Instant createdAt, boolean locked,
+                  long bookCount, SellerType sellerType, String legalName, KycStatus status, Instant submittedAt) {
 }
 
 record ReviewRequest(@NotNull Decision decision, @Size(max = 1000) String reason) {

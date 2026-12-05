@@ -20,8 +20,11 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.EnumMap;
+import java.util.EnumSet;
+import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -30,6 +33,8 @@ class KycService {
     static final long MAX_FILE_SIZE = 5 * 1024 * 1024;
     private static final Duration UPLOAD_TTL = Duration.ofMinutes(10);
     private static final Duration DOWNLOAD_TTL = Duration.ofMinutes(5);
+    /** What admins see: submitted at least once. Drafts stay private to the seller. */
+    private static final Set<KycStatus> REVIEWED = EnumSet.of(KycStatus.PENDING, KycStatus.APPROVED, KycStatus.REJECTED);
 
     private final ShopService shopService;
     private final ShopKycRepository kycs;
@@ -129,8 +134,32 @@ class KycService {
     }
 
     @Transactional(readOnly = true)
-    PagedModel<KycSummary> list(KycStatus status, Pageable pageable) {
-        return new PagedModel<>(kycs.findSummaries(status, pageable));
+    PagedModel<KycSummary> list(KycStatus status, Boolean locked, String q, Pageable pageable) {
+        return new PagedModel<>(kycs.findSummaries(status == null ? REVIEWED : Set.of(status), locked, containsPattern(q), pageable));
+    }
+
+    /**
+     * Case-insensitive "contains" LIKE pattern for the admin search, or null for no search. The query lowercases the
+     * name; emails are stored lowercase and phones are digits. LIKE wildcards typed by the admin match literally.
+     */
+    static String containsPattern(String q) {
+        if (q == null || q.isBlank()) return null;
+        String escaped = q.trim().toLowerCase(Locale.ROOT)
+                .replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
+        return "%" + escaped + "%";
+    }
+
+    /**
+     * Admin summary: shops per admin-visible KYC status (zeros included), plus LOCKED, which cuts across them
+     * (a locked shop is also counted under its status).
+     */
+    @Transactional(readOnly = true)
+    Map<String, Long> counts() {
+        Map<String, Long> counts = new LinkedHashMap<>();
+        REVIEWED.forEach(s -> counts.put(s.name(), 0L));
+        kycs.countByStatus(REVIEWED).forEach(row -> counts.put(((KycStatus) row[0]).name(), (Long) row[1]));
+        counts.put("LOCKED", kycs.countLocked(REVIEWED));
+        return counts;
     }
 
     @Transactional(readOnly = true)
