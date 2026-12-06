@@ -1,7 +1,9 @@
 package com.example.book_store.shop;
 
+import com.example.book_store.auth.AccountDeleted;
 import com.example.book_store.web.ApiErrors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -55,6 +57,15 @@ class ShopService {
     @Transactional
     void setLocked(Long shopId, boolean locked) {
         shops.findById(shopId).orElseThrow(ShopService::notFound).setLocked(locked);
+    }
+
+    /** A deleted owner can't fulfil orders: hide the shop (and its contact details) from the storefront. */
+    @EventListener
+    void onAccountDeleted(AccountDeleted e) {
+        shops.findByOwnerId(e.userId()).ifPresent(shop -> {
+            shop.setLocked(true);
+            shops.saveAndFlush(shop);
+        });
     }
 
     Shop owned(Long ownerId) {

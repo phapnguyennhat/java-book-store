@@ -2,6 +2,7 @@ package com.example.book_store.auth;
 
 import com.example.book_store.web.ApiErrors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -9,6 +10,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.*;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 
 import java.time.Duration;
@@ -29,6 +31,8 @@ class AuthService {
     private final StringRedisTemplate redis;
     private final AuthProperties props;
     private final AuthMailer mailer;
+    private final ApplicationEventPublisher events;
+    private final TransactionTemplate tx;
 
     private static final String VERIFY_EMAIL = "verify-email:"; // + token -> user id
     private static final String RESEND_COOLDOWN = "verify-email-resend:"; // + user id, blocks mail bombing
@@ -138,6 +142,42 @@ class AuthService {
         Duration accessTtl = props.accessTokenTtl(), refreshTtl = props.refreshTokenTtl();
         Duration ttl = accessTtl.compareTo(refreshTtl) > 0 ? accessTtl : refreshTtl; // by then all older tokens expired anyway
         redis.opsForValue().set(RevocationValidator.REVOKED_USER + userId, String.valueOf(Instant.now().getEpochSecond()), ttl);
+    }
+
+    User updateProfile(Long userId, UpdateProfileRequest r) {
+        User user = user(userId);
+        user.updateProfile(r.fullName().trim(), r.dateOfBirth(), r.sex());
+        return users.saveAndFlush(user);
+    }
+
+    /**
+     * Signs out every device, this one included: a session issued now would share the revocation's second and be
+     * rejected too (see RevocationValidator), so the caller signs in again with the new password.
+     */
+    void changePassword(Long userId, ChangePasswordRequest r) {
+        User user = user(userId);
+        checkPassword(user, r.currentPassword());
+        user.changePasswordHash(encoder.encode(r.newPassword()));
+        users.saveAndFlush(user);
+        logoutAll(userId);
+    }
+
+    /** Soft delete: the row stays for the records that reference it, but the account can't be used again. */
+    void deleteAccount(Long userId, DeleteAccountRequest r) {
+        User user = user(userId);
+        checkPassword(user, r.password());
+        tx.executeWithoutResult(status -> {
+            user.markDeleted();
+            users.saveAndFlush(user);
+            events.publishEvent(new AccountDeleted(userId)); // listeners join this transaction
+        });
+        logoutAll(userId); // outside the transaction: no network calls inside one
+    }
+
+    /** 400, not 401: the client treats 401 as an expired session and would refresh and retry. */
+    private void checkPassword(User user, String password) {
+        if (!encoder.matches(password, user.getPasswordHash())) throw ApiErrors.of(HttpStatus.BAD_REQUEST,
+                "auth.wrong-password", "Current password is incorrect");
     }
 
     User user(Long id) {
