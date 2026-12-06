@@ -91,6 +91,29 @@ class AuthController {
         return UserResponse.of(auth.user(Long.valueOf(jwt.getSubject())));
     }
 
+    @PutMapping("/me")
+    UserResponse updateProfile(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UpdateProfileRequest r) {
+        return UserResponse.of(auth.updateProfile(Long.valueOf(jwt.getSubject()), r));
+    }
+
+    /** Signs out every device, this one included (cookies are cleared): sign in again with the new password. */
+    @PutMapping("/me/password")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void changePassword(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody ChangePasswordRequest r,
+                        HttpServletResponse res) {
+        auth.changePassword(Long.valueOf(jwt.getSubject()), r);
+        clearCookies(res);
+    }
+
+    /** Soft-deletes the account, locks its shop and signs out every device. */
+    @DeleteMapping("/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    void deleteAccount(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DeleteAccountRequest r,
+                       HttpServletResponse res) {
+        auth.deleteAccount(Long.valueOf(jwt.getSubject()), r);
+        clearCookies(res);
+    }
+
     private UserResponse setCookies(HttpServletResponse res, AuthService.Session s) {
         add(res, SecurityConfig.ACCESS_COOKIE, s.accessToken(), "/", props.accessTokenTtl());
         add(res, REFRESH_COOKIE, s.refreshToken(), REFRESH_PATH, props.refreshTokenTtl());

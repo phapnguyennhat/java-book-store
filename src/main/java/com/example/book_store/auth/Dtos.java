@@ -28,6 +28,21 @@ record ForgotPasswordRequest(@NotBlank @Email String email) {
 record ResetPasswordRequest(@NotBlank String token, @NotBlank @Size(min = 8, max = 128) String password) {
 }
 
+record UpdateProfileRequest(
+        @NotBlank @Size(max = 255) String fullName,
+        @NotNull @Past LocalDate dateOfBirth,
+        @NotNull Sex sex) {
+}
+
+record ChangePasswordRequest(
+        @NotBlank @Size(max = 128) String currentPassword,
+        @NotBlank @Size(min = 8, max = 128) String newPassword) {
+}
+
+/** The password again, so a stolen session (or a borrowed laptop) can't delete the account. */
+record DeleteAccountRequest(@NotBlank @Size(max = 128) String password) {
+}
+
 record UserResponse(Long id, String fullName, String email, boolean emailVerified, LocalDate dateOfBirth, Sex sex, Role role) {
     static UserResponse of(User u) {
         return new UserResponse(u.getId(), u.getFullName(), u.getEmail(), u.getEmailVerifiedAt() != null,
