@@ -18,4 +18,5 @@ public class Book {
     private Long shopId;
     private String title;
     private String author;
+    private Long categoryId; // DB default 1 = "Other"; set to the fallback when its category is deleted
 }
