@@ -29,7 +29,7 @@ class AdminKycController {
             "name", "lower(s.name)",
             "email", "s.email",
             "createdAt", "s.createdAt",
-            "books", "coalesce((select count(b) from Book b where b.shopId = s.id), 0)",
+            "books", "coalesce((select count(b) from Book b where b.shopId = s.id and b.deletedAt is null), 0)",
             "submittedAt", "k.submittedAt",
             // workflow order (as on the admin cards), not alphabetical. Wrapped in a function because Spring Data
             // prefixes a bare CASE with the root alias ("k.case ..."); function calls are passed through as written.

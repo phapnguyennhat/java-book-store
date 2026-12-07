@@ -11,7 +11,7 @@ import java.util.List;
 interface ShopKycRepository extends JpaRepository<ShopKyc, Long> {
     @Query("""
             select new com.example.book_store.shop.KycSummary(k.shopId, s.name, s.email, s.phone, s.createdAt, s.locked,
-                (select count(b) from Book b where b.shopId = s.id), k.sellerType, k.legalName, k.status, k.submittedAt)
+                (select count(b) from Book b where b.shopId = s.id and b.deletedAt is null), k.sellerType, k.legalName, k.status, k.submittedAt)
             from ShopKyc k join Shop s on s.id = k.shopId
             where k.status in :statuses and (:locked is null or s.locked = :locked)
               and (:pattern is null or lower(s.name) like :pattern escape '\\' or s.email like :pattern escape '\\'

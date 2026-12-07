@@ -3,6 +3,7 @@ package com.example.book_store.storage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.DeleteObjectRequest;
 import software.amazon.awssdk.services.s3.model.HeadObjectRequest;
 import software.amazon.awssdk.services.s3.model.S3Exception;
 import software.amazon.awssdk.services.s3.presigner.S3Presigner;
@@ -27,6 +28,11 @@ public class FileStorage {
     public URL downloadUrl(String key, Duration ttl) {
         return presigner.presignGetObject(p -> p.signatureDuration(ttl).getObjectRequest(o -> o
                 .bucket(props.bucket()).key(key))).url();
+    }
+
+    /** Idempotent: deleting a missing key succeeds. */
+    public void delete(String key) {
+        s3.deleteObject(DeleteObjectRequest.builder().bucket(props.bucket()).key(key).build());
     }
 
     public boolean exists(String key) {
