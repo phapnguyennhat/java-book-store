@@ -12,7 +12,7 @@ import org.springframework.web.ErrorResponseException;
 
 @Service
 @RequiredArgsConstructor
-class ShopService {
+public class ShopService {
     private final ShopRepository shops;
     private final ShopKycRepository kycs;
 
@@ -66,6 +66,15 @@ class ShopService {
             shop.setLocked(true);
             shops.saveAndFlush(shop);
         });
+    }
+
+    /** The owner's shop id, for selling: 404 shop.not-found without a shop, 403 shop.not-approved until KYC is approved. */
+    @Transactional(readOnly = true)
+    public Long sellingShopId(Long ownerId) {
+        Shop shop = owned(ownerId);
+        boolean approved = kycs.findById(shop.getId()).map(k -> k.getStatus() == KycStatus.APPROVED).orElse(false);
+        if (!approved) throw ApiErrors.of(HttpStatus.FORBIDDEN, "shop.not-approved", "Your shop is not approved yet");
+        return shop.getId();
     }
 
     Shop owned(Long ownerId) {
