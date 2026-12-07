@@ -1,0 +1,51 @@
+# shop slug|category|shopee item id|title|author|price (VND)|discounted (VND, empty = none)|description
+nha-sach-hoa-sen|Literature|46271152905|Suối nguồn|Ayn Rand|178600|160740|Tiểu thuyết về một kiến trúc sư trẻ kiên quyết giữ lý tưởng sáng tạo của riêng mình. NXB Trẻ, khoảng 1.200 trang.
+nha-sach-hoa-sen|Literature|28451706925|Đồi Gió Hú|Emily Jane Brontë|138000|99000|Tác phẩm kinh điển Anh về mối tình dữ dội và lòng hận thù kéo dài qua hai thế hệ.
+nha-sach-hoa-sen|Literature|19496091183|Không Gia Đình|Hector Malot|175000|171500|Hành trình phiêu bạt của cậu bé Rémi đi tìm gia đình. Như Phong dịch, NXB Văn Học, bìa mềm, 613 trang.
+tiem-sach-may|Manga & comics|50508405063|Gokurakugai - Phố Gokuraku|Yuto Sano|65000||Truyện tranh hành động về hai người điều hành một văn phòng giải quyết sự cố giữa khu phố hỗn loạn. Dành cho lứa tuổi 16+.
+tiem-sach-may|Manga & comics|56909600310|Lacey Và Ước Nguyện Tự Do - Tập 1|Hyogo Amagasa|55000|49500|Hành trình mới của nữ phù thủy sau khi đánh bại ma vương. Bìa mềm, 180 trang.
+tiem-sach-may|Manga & comics|16109138801|Dược Sư Tự Sự - Tập 1|Natsu Hyuuga|47000||Miêu Miêu, cô gái từng làm dược sư, bị cuốn vào những bí ẩn chốn hậu cung. NXB Kim Đồng, 176 trang.
+tiem-sach-may|Children's|27096193700|Con Chim Xanh Biếc Bay Về|Nguyễn Nhật Ánh|105000|89418|Truyện dài về tuổi trẻ và tình yêu với nhiều tình tiết bất ngờ. NXB Trẻ, 396 trang.
+tiem-sach-may|Children's|8716451706|Hoàng Tử Bé|Antoine de Saint-Exupéry|120000|93139|Chuyến du hành của hoàng tử nhỏ đến Trái Đất, một câu chuyện cho cả trẻ em và người lớn. Đông A, 96 trang.
+tiem-sach-may|Children's|21187479895|Ehon Ai ở sau lưng bạn thế? (Bộ 6 quyển)|Nhiều tác giả|234000|207600|Bộ truyện tranh Nhật Bản cho bé 0-3 tuổi, đoán tên các con vật qua từng chi tiết.
+sach-tri-thuc|History|17644616489|Việt Nam sử lược|Trần Trọng Kim|160000|112000|Bộ thông sử Việt Nam viết bằng chữ quốc ngữ, được tái bản nhiều lần. Bìa mềm, 700 trang.
+sach-tri-thuc|History|10300226198|Sapiens: Lược sử loài người|Yuval Noah Harari|299000|239150|Lịch sử loài người từ thời tiến hóa đến kỷ nguyên công nghệ sinh học.
+sach-tri-thuc|History|24829106098|Các triều đại Việt Nam|Quỳnh Cư, Đỗ Đức Hùng|120000||Giới thiệu các triều đại và nhân vật chính trong lịch sử dựng nước, giữ nước.
+sach-tri-thuc|Science|50721060364|Lược Sử Thời Gian|Stephen Hawking|92000|82800|Cuốn sách phổ biến khoa học nổi tiếng về sự hình thành và phát triển của vũ trụ.
+sach-tri-thuc|Science|41036492344|Vũ trụ trong vỏ hạt dẻ|Stephen Hawking|75600|68040|Những ý tưởng của vật lý lý thuyết hiện đại, trình bày dễ hiểu kèm nhiều hình minh họa. NXB Trẻ, 254 trang.
+sach-tri-thuc|Science|20983900658|Vũ trụ: Những thế giới khả hữu|Ann Druyan|360000|180000|Câu chuyện về những người khám phá vũ trụ và các thế giới họ tìm thấy. Bìa cứng, 438 trang.
+sach-tri-thuc|Business|1787904404|Định Vị: Cuộc Chiến Giành Tâm Trí Khách Hàng|Al Ries, Jack Trout|199000|160261|Tác phẩm kinh điển về marketing và thương hiệu. Alpha Books, 352 trang.
+sach-tri-thuc|Business|21179690183|Để Trở Thành Người Bán Hàng Giỏi Nhất Thế Giới|Joe Girard, Stanley H. Brown|168000|134480|Kinh nghiệm và nguyên tắc bán hàng thực tế, giúp người đọc nâng cao kỹ năng.
+sach-tri-thuc|Business|9512088399|Bí Quyết Đầu Tư Của Warren Buffett Và George Soros|Mark Tier|178000|149520|Phân tích thói quen đầu tư chung của hai nhà đầu tư nổi tiếng. First News, 408 trang.
+nha-sach-hoa-sen|Self-help|774480191|Đi Tìm Lẽ Sống|Viktor E. Frankl|88000|71299|Hồi ức trại tập trung và suy ngẫm về ý nghĩa cuộc sống. First News, 224 trang.
+nha-sach-hoa-sen|Self-help|18985709485|Đọc Vị Con Người Như Đọc Một Cuốn Sách|Patrick King|148000|127946|Cách quan sát ngôn ngữ cơ thể và hành vi để hiểu người đối diện.
+nha-sach-hoa-sen|Self-help|24002730274|Combo 4 cuốn sáng tạo của Austin Kleon|Austin Kleon|99000||Bộ sách ngắn khuyến khích bắt đầu, chia sẻ và duy trì công việc sáng tạo. Alpha Books.
+goc-sach-cu|Second-hand|42768974219|Những Ngày Thơ Ấu|Nguyên Hồng|45000|41400|Hồi ký về tuổi thơ nhiều cay đắng của chính tác giả. NXB Văn Học, 132 trang.
+goc-sach-cu|Second-hand|9117583837|Mộ Đom Đóm|Nosaka Akiyuki|120000||Câu chuyện về hai anh em giữa chiến tranh. IPM, bìa mềm, 328 trang.
+goc-sach-cu|Second-hand|27625560594|Hoa Tàn Trong Sương|Hiên|98000|91935|Tiểu thuyết tình cảm. Skybooks, bìa mềm, 200 trang.
+nha-sach-hoa-sen|Other|6084938369|Khoa học về nấu ăn|Stuart Farrimond|425000|374000|Giải thích cơ sở khoa học của các kỹ thuật bếp thường gặp. Bìa cứng, 258 trang.
+nha-sach-hoa-sen|Other|25035502940|Tự Học Làm Bánh: 100 Món Bánh Ngon|Nguyễn Dzoãn Cẩm Vân|65000|57850|Công thức các loại bánh dân dã và bánh đãi tiệc. Việt Thư, 194 trang.
+nha-sach-hoa-sen|Other|17914257794|Ăn Tối Cùng Chef Và Nói Chuyện Bếp|Bếp Đơn|170000|158100|Những câu chuyện trong gian bếp của một đầu bếp. NXB Trẻ, 312 trang.
+vuon-van-chuong|Literature|56171775181|Heidi|Johanna Spyri|245000|198352|Cô bé Heidi và cuộc sống giữa núi Alps. Huyền Vũ dịch, NXB Văn Học, 469 trang.
+vuon-van-chuong|Literature|24596558384|Kiêu Hãnh và Định Kiến|Jane Austen|215000|193844|Chuyện tình của Elizabeth Bennet và Darcy. NXB Văn Học, bìa cứng, 536 trang.
+hieu-sach-trang-khuya|Literature|29163433873|Bá tước Monte Cristo|Alexandre Dumas|265000|201400|Hành trình báo thù của một thủy thủ bị hãm hại. NXB Văn Học, bìa cứng, 1112 trang.
+the-gioi-truyen-tranh|Manga & comics|45953200949|Monster - Deluxe Edition - Tập 1|Naoki Urasawa|158000|145360|Truyện tranh trinh thám tâm lý. NXB Kim Đồng.
+the-gioi-truyen-tranh|Manga & comics|18082499524|Spy x Family - Tập 1|Tatsuya Endo|42000||Một điệp viên lập gia đình giả để thực hiện nhiệm vụ. NXB Kim Đồng, 194 trang.
+the-gioi-truyen-tranh|Manga & comics|25657876940|Frieren - Pháp Sư Tiễn Táng - Tập 15|Kanehito Yamada, Tsukasa Abe|43239||Hành trình của nữ pháp sư tộc tiên sau khi đánh bại ma vương. NXB Kim Đồng, 190 trang.
+nha-sach-tuoi-tho|Children's|56204287971|Con Mèo Mắt Ngọc|Nam Cao|120000|110400|Tập truyện Nam Cao viết cho thiếu nhi. NXB Kim Đồng.
+nha-sach-tuoi-tho|Children's|25589649701|Miền cỏ hát|Nguyễn Thu Hằng|58000|53360|Những câu chuyện nhỏ của cô bé Khuê khi về quê. NXB Kim Đồng, 124 trang.
+tiem-sach-bap-cai|Children's|25320233903|65 Bài Thơ Hay Dành Cho Thiếu Nhi|Nhiều tác giả|202000|185840|Tuyển tập thơ quen thuộc cho các bạn nhỏ. Bìa cứng.
+sach-song-dep|Self-help|8707903136|100 Kỹ Năng Sinh Tồn|Clint Emerson|119000|98532|Cách xử lý các tình huống nguy hiểm trong tự nhiên và đời sống. Đinh Tị.
+sach-song-dep|Self-help|19643398093|Tư Duy Ngược|Nguyễn Anh Dũng|139000|91080|Gợi ý suy nghĩ khác lối mòn để tìm hướng đi riêng. SBOOKS, NXB Dân Trí.
+goc-binh-yen|Self-help|47906506216|Quẳng Gánh Lo Đi Và Vui Sống|Dale Carnegie|119000|96342|Phương pháp giảm lo âu trong công việc và cuộc sống. Bản song ngữ.
+sach-doanh-nhan|Business|23360188827|Quản Trị Tài Chính|Nguyễn Tấn Bình|450000|315000|Giáo trình tài chính doanh nghiệp bậc đại học.
+sach-doanh-nhan|Business|56368775882|Quản trị tài chính cá nhân|Nguyễn Hữu Sơn|199000||Kiến thức cơ bản để quản lý thu nhập, chi tiêu và tích lũy.
+goc-binh-yen|Business|50921195906|Combo Vén Khéo và Sổ Tay Quản Lý Tài Chính|A Nhữ Na, Chu Kiếm Thuyên|112000|103040|Hướng dẫn quản lý tiền cho người trẻ, kèm sổ ghi chép. NXB Lao Động.
+nha-sach-dong-thoi-gian|History|23054288521|Lịch Sử Thế Giới Theo Dòng Sự Kiện|Nhiều tác giả|229000|189612|Lịch sử thế giới từ thời đồ đá đến hiện đại. Bìa cứng, khổ lớn.
+nha-sach-dong-thoi-gian|History|11888104734|Bách Khoa Lịch Sử Thế Giới|Jane Bingham, Fiona Chandler, Sam Taplin|550000|446200|Bách khoa có minh họa. Đông A, NXB Dân Trí, 416 trang.
+sach-kham-pha|Science|55008530740|Lỗ đen - Các bài thuyết giảng trên đài|Stephen Hawking|35000|32550|Hai bài giảng trên đài BBC về lỗ đen. NXB Trẻ, 76 trang.
+sach-kham-pha|Science|18885876504|Sự tiến hóa của Vật lý|Albert Einstein, Leopold Infeld|140000|119784|Sự phát triển các ý tưởng vật lý, không dùng toán phức tạp. NXB Trẻ, 348 trang.
+tiem-sach-bap-cai|Second-hand|9630572737|Tâm Hồn Cao Thượng|Edmondo De Amicis|158000|116288|Nhật ký một cậu học trò Ý về tình thầy trò và bạn bè. First News, 600 trang.
+hieu-sach-trang-khuya|Second-hand|49301344659|Mắt Biếc|Nguyễn Nhật Ánh|101200|68000|Truyện dài về mối tình đơn phương của Ngạn dành cho Hà Lan.
+tiem-sach-ba-lo|Other|44915270408|Nhập Môn Du Lịch|Trần Đức Thanh|175000|159390|Giáo trình đại cương về du lịch. NXB Đại học Quốc gia Hà Nội.
+tiem-sach-ba-lo|Other|44272936649|Cẩm nang du lịch Top 10 (Combo 2 cuốn)|DK|200000|184000|Cẩm nang bỏ túi về các điểm đến. Đông A, NXB Dân Trí, 128 trang.

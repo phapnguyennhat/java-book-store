@@ -24,6 +24,7 @@ Maven wrapper; no linter configured.
 
 - Start infrastructure: `docker compose up -d` (stop: `docker compose down`; add `-v` to wipe the DB)
 - Run app: `./mvnw spring-boot:run`
+- Seed demo shops/books from `assets/` (local only, after the app has run once): `python3 scripts/seed.py`; everything it needs is in the repo; re-run after a LocalStack restart to restore images
 - Build + test: `./mvnw verify`
 - Single test class: `./mvnw test -Dtest=BookStoreApplicationTests`
 - Single method: `./mvnw test -Dtest=BookStoreApplicationTests#contextLoads`
