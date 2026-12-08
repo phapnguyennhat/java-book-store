@@ -3,10 +3,16 @@ package com.example.book_store.shop;
 import com.example.book_store.auth.AccountDeleted;
 import com.example.book_store.storage.FileStorage;
 import com.example.book_store.web.ApiErrors;
+import com.example.book_store.web.CursorPage;
+import com.example.book_store.web.Cursors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -15,7 +21,10 @@ import org.springframework.web.ErrorResponseException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -27,6 +36,9 @@ public class ShopService {
     static final long MAX_LOGO_SIZE = 5 * 1024 * 1024;
     private static final Set<String> LOGO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final Duration UPLOAD_TTL = Duration.ofMinutes(10);
+    /** Stands in for a missing reviewedAt in the feed's keyset (sorts last); FAR_FUTURE starts the walk. */
+    private static final Instant NEVER = Instant.EPOCH;
+    private static final Instant FAR_FUTURE = Instant.parse("9999-12-31T00:00:00Z");
 
     private final ShopRepository shops;
     private final ShopKycRepository kycs;
@@ -101,6 +113,42 @@ public class ShopService {
         return shops.findBySlug(slug).filter(s -> !s.isLocked())
                 .filter(s -> kycs.findById(s.getId()).map(k -> k.getStatus() == KycStatus.APPROVED).orElse(false))
                 .map(s -> ShopResponse.of(s, logoUrl(s))).orElseThrow(ShopService::notFound);
+    }
+
+    /**
+     * The storefront's shops, most recently verified first; the client's sort is ignored.
+     * shortcut: not ranked by sales yet; rank by orders once the orders module exists.
+     */
+    @Transactional(readOnly = true)
+    PagedModel<StorefrontShopResponse> storefront(Pageable pageable) {
+        var page = shops.findOnStorefront(PageRequest.of(pageable.getPageNumber(), pageable.getPageSize()));
+        Map<Long, Instant> verifiedAt = verifiedAt(page.map(Shop::getId).toList());
+        return new PagedModel<>(page.map(s -> toStorefront(s, verifiedAt)));
+    }
+
+    /** Keyset (cursor) pages of {@link #storefront}, for infinite scroll. */
+    @Transactional(readOnly = true)
+    CursorPage<StorefrontShopResponse> feed(String cursor, int size) {
+        record Key(Instant verifiedAt, long id) {
+        }
+        int n = CursorPage.clamp(size);
+        Key k = cursor == null ? new Key(FAR_FUTURE, Long.MAX_VALUE)
+                : Cursors.decode(cursor, "SHOPS", 2, v -> new Key(Instant.parse(v[0]), Long.parseLong(v[1])));
+        List<Shop> rows = shops.findOnStorefrontAfter(NEVER, k.verifiedAt(), k.id(), Limit.of(n + 1));
+        Map<Long, Instant> verifiedAt = verifiedAt(rows.stream().map(Shop::getId).toList());
+        return CursorPage.of(rows, n, s -> toStorefront(s, verifiedAt),
+                s -> Cursors.encode("SHOPS", Objects.requireNonNullElse(verifiedAt.get(s.getId()), NEVER), s.getId()));
+    }
+
+    /** KYC approval time by shop id; values may be null (approved outside the review flow), hence a HashMap. */
+    private Map<Long, Instant> verifiedAt(List<Long> shopIds) {
+        Map<Long, Instant> verifiedAt = new HashMap<>();
+        kycs.findAllById(shopIds).forEach(k -> verifiedAt.put(k.getShopId(), k.getReviewedAt()));
+        return verifiedAt;
+    }
+
+    private StorefrontShopResponse toStorefront(Shop s, Map<Long, Instant> verifiedAt) {
+        return new StorefrontShopResponse(s.getId(), s.getName(), s.getSlug(), logoUrl(s), verifiedAt.get(s.getId()));
     }
 
     /** Admin lock/unlock. Idempotent: locking a locked shop is not an error. */
