@@ -8,10 +8,17 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
+import com.jayway.jsonpath.JsonPath;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.lessThanOrEqualTo;
 import static org.hamcrest.Matchers.startsWith;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -54,6 +61,59 @@ class StorefrontBookTests {
         mvc.perform(get("/api/books?shelf=NOPE")).andExpect(status().isBadRequest());
         mvc.perform(get("/api/books?shelf=SUGGESTED&size=100")).andExpect(status().isOk())
                 .andExpect(jsonPath(mine + ".title").value(containsInAnyOrder("deal", "plain")));
+    }
+
+    @Test
+    void feedWalksEveryShelfByCursorWithoutRepeatsOrGaps() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        long open = shop(tag + "-open", "APPROVED", false);
+        long locked = shop(tag + "-locked", "APPROVED", true);
+        book(open, "plain", null, false, false);
+        book(open, "deal", 80L, false, false);
+        book(open, "hidden", null, true, false);
+        book(locked, "locked", null, false, false);
+
+        // small slices give exactly the list one big slice gives
+        List<Integer> all = walk("NEW", 100, null);
+        assertThat(walk("NEW", 3, null)).isEqualTo(all);
+        List<String> mine = new ArrayList<>();
+        walk("NEW", 100, mine);
+        assertThat(mine.stream().filter(t -> t.startsWith(tag)).toList()).containsExactly(tag + "deal", tag + "plain");
+        List<String> deals = new ArrayList<>();
+        walk("DEALS", 2, deals);
+        assertThat(deals.stream().filter(t -> t.startsWith(tag)).toList()).containsExactly(tag + "deal");
+        // the shuffle holds still across cursors: every visible book once
+        List<Integer> shuffled = walk("SUGGESTED", 3, null);
+        assertThat(shuffled).doesNotHaveDuplicates();
+        assertThat(new HashSet<>(shuffled)).isEqualTo(new HashSet<>(all));
+
+        String newCursor = JsonPath.read(mvc.perform(get("/api/feed/books?shelf=NEW&size=1")).andReturn()
+                .getResponse().getContentAsString(), "$.nextCursor");
+        mvc.perform(get("/api/feed/books?shelf=DEALS&cursor=" + newCursor)).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("cursor.invalid"));
+        mvc.perform(get("/api/feed/books?cursor=not-a-cursor")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("cursor.invalid"));
+    }
+
+    /** Ids of the whole shelf, slice by slice; collects titles into {@code titles} when given. */
+    private List<Integer> walk(String shelf, int size, List<String> titles) throws Exception {
+        List<Integer> ids = new ArrayList<>();
+        String cursor = null;
+        do {
+            var request = get("/api/feed/books").param("shelf", shelf).param("size", String.valueOf(size));
+            if (cursor != null) request.param("cursor", cursor);
+            String body = mvc.perform(request).andExpect(status().isOk())
+                    .andExpect(jsonPath("$.content.length()").value(lessThanOrEqualTo(size)))
+                    .andReturn().getResponse().getContentAsString();
+            ids.addAll(JsonPath.read(body, "$.content[*].id"));
+            if (titles != null) {
+                List<String> t = JsonPath.read(body, "$.content[*].title");
+                List<String> shops = JsonPath.read(body, "$.content[*].shopName");
+                for (int i = 0; i < t.size(); i++) titles.add(shops.get(i).replaceAll("-.*", "") + t.get(i));
+            }
+            cursor = JsonPath.read(body, "$.nextCursor");
+        } while (cursor != null);
+        return ids;
     }
 
     private long shop(String name, String status, boolean locked) throws Exception {

@@ -36,6 +36,10 @@ record ShopResponse(Long id, String name, String slug, String description, Strin
     }
 }
 
+/** A shop in a storefront listing; {@code verifiedAt} is when its KYC was approved (null if approved outside the review flow). */
+record StorefrontShopResponse(Long id, String name, String slug, String logoUrl, Instant verifiedAt) {
+}
+
 record LogoUploadRequest(@NotBlank String contentType, @Positive @Max(ShopService.MAX_LOGO_SIZE) long size) {
 }
 

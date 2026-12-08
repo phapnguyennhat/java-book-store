@@ -1,7 +1,10 @@
 package com.example.book_store.shop;
 
+import com.example.book_store.web.CursorPage;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -15,6 +18,22 @@ import java.net.URI;
 class ShopController {
     private final ShopService shops;
     private final KycService kyc;
+
+    /** Public, offset pages for numbered results (search): approved, unlocked shops, most recently verified first; size capped at 100. */
+    @GetMapping("/api/shops")
+    PagedModel<StorefrontShopResponse> list(Pageable pageable) {
+        return shops.storefront(pageable);
+    }
+
+    /**
+     * Public, cursor pages of the same list for infinite scroll (carousels): first call without {@code cursor}, then
+     * pass back {@code nextCursor} until it is null. {@code size} defaults to 12, capped at 100.
+     */
+    @GetMapping("/api/feed/shops")
+    CursorPage<StorefrontShopResponse> feed(@RequestParam(required = false) String cursor,
+                                            @RequestParam(defaultValue = "" + CursorPage.DEFAULT_SIZE) int size) {
+        return shops.feed(cursor, size);
+    }
 
     @GetMapping("/api/shops/{slug}")
     ShopResponse bySlug(@PathVariable String slug) {

@@ -3,11 +3,14 @@ package com.example.book_store.book;
 import com.example.book_store.shop.ShopService;
 import com.example.book_store.storage.FileStorage;
 import com.example.book_store.web.ApiErrors;
+import com.example.book_store.web.CursorPage;
+import com.example.book_store.web.Cursors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -25,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** A seller's own catalog (scoped to the caller's KYC-approved shop), and the public storefront listing. */
 @Slf4j
@@ -38,6 +44,10 @@ class BookService {
     private static final Duration DOWNLOAD_TTL = Duration.ofHours(1);
     /** What the rich-text editor produces: paragraphs, headings, lists, emphasis, quotes and links (rel=nofollow). */
     private static final Safelist HTML = Safelist.basic().addTags("h2", "h3", "s");
+    /** Start of a newest-first keyset walk: after every real row (and still a valid Postgres timestamptz). */
+    /** Modulus of the SUGGESTED shuffle (BookRepository.SHUFFLED): 2^31 - 1, prime. */
+    private static final long SHUFFLE_PRIME = 2_147_483_647L;
+    private static final Instant FAR_FUTURE = Instant.parse("9999-12-31T00:00:00Z");
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id"));
 
     private final BookRepository books;
@@ -74,9 +84,44 @@ class BookService {
         var page = books.findOnStorefront(shelf == Shelf.DEALS,
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
         Map<Long, String> shopNames = shops.names(page.map(Book::getShopId).toSet());
-        return new PagedModel<>(page.map(b -> new StorefrontBookResponse(b.getId(), b.getTitle(), b.getAuthor(),
-                b.getPrice(), b.getDiscountedPrice(), storage.downloadUrl(b.getImageKeys().getFirst(), DOWNLOAD_TTL).toString(),
-                shopNames.get(b.getShopId()))));
+        return new PagedModel<>(page.map(b -> toStorefront(b, shopNames)));
+    }
+
+    /**
+     * Keyset (cursor) pages of a shelf, for infinite scroll; same books and order as {@link #storefront}, except
+     * SUGGESTED is a seeded shuffle (the seed rides in the cursor) so scrolling on never repeats or skips a book.
+     */
+    @Transactional(readOnly = true)
+    CursorPage<StorefrontBookResponse> feed(Shelf shelf, String cursor, int size) {
+        int n = CursorPage.clamp(size);
+        Limit limit = Limit.of(n + 1);
+        boolean deals = shelf == Shelf.DEALS;
+        List<Book> rows;
+        Function<Book, String> next;
+        if (shelf == Shelf.SUGGESTED) {
+            record Key(long a, long c, long position) {
+            }
+            // first page: a fresh shuffle; position -1 is before every book
+            var random = ThreadLocalRandom.current();
+            Key k = cursor == null ? new Key(random.nextLong(1, SHUFFLE_PRIME), random.nextLong(SHUFFLE_PRIME), -1)
+                    : Cursors.decode(cursor, shelf.name(), 3, v -> new Key(Long.parseLong(v[0]), Long.parseLong(v[1]), Long.parseLong(v[2])));
+            rows = books.findOnStorefrontShuffled(deals, k.a(), k.c(), k.position(), limit);
+            next = b -> Cursors.encode(shelf.name(), k.a(), k.c(), (b.getId() * k.a() + k.c()) % SHUFFLE_PRIME);
+        } else {
+            record Key(Instant createdAt, long id) {
+            }
+            Key k = cursor == null ? new Key(FAR_FUTURE, Long.MAX_VALUE)
+                    : Cursors.decode(cursor, shelf.name(), 2, v -> new Key(Instant.parse(v[0]), Long.parseLong(v[1])));
+            rows = books.findOnStorefrontAfter(deals, k.createdAt(), k.id(), limit);
+            next = b -> Cursors.encode(shelf.name(), b.getCreatedAt(), b.getId());
+        }
+        Map<Long, String> shopNames = shops.names(rows.stream().map(Book::getShopId).collect(Collectors.toSet()));
+        return CursorPage.of(rows, n, b -> toStorefront(b, shopNames), next);
+    }
+
+    private StorefrontBookResponse toStorefront(Book b, Map<Long, String> shopNames) {
+        return new StorefrontBookResponse(b.getId(), b.getTitle(), b.getAuthor(), b.getPrice(), b.getDiscountedPrice(),
+                storage.downloadUrl(b.getImageKeys().getFirst(), DOWNLOAD_TTL).toString(), shopNames.get(b.getShopId()));
     }
 
     // Not @Transactional on create/update: the image check calls S3, which must not run inside a transaction.
