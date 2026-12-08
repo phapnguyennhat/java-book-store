@@ -29,15 +29,17 @@ Maven wrapper; no linter configured.
 - Single test class: `./mvnw test -Dtest=BookStoreApplicationTests`
 - Single method: `./mvnw test -Dtest=BookStoreApplicationTests#contextLoads`
 
-**Tests are `@SpringBootTest` against the real containers**, so `docker compose up -d` must be running first and `.env` must define `JWT_SECRET` or the context fails to start.
+**Tests are `@SpringBootTest` against real containers in a separate test stack**: run `docker compose --env-file .env.test up -d --wait` first (wipe with `down -v`). The test classpath reads `.env.test`, so tests never touch the dev database.
+
+**Never create test data in the dev stack.** For e2e/manual checks run `./mvnw spring-boot:test-run` (app on 8081, test stack). Details: the `integration-testing` skill.
 
 ## Infrastructure (docker-compose.yml)
 
-- PostgreSQL 17 on host port **5433** (not 5432, which another local project's container occupies), db/user/password all `bookstore`.
+- PostgreSQL 17 on host port `POSTGRES_PORT` from `.env`, db/user/password all `bookstore`.
 - RabbitMQ 4 on 5672, management UI at http://localhost:15672, user/password `bookstore`.
 - Redis 7 on 6379 (refresh tokens, revocation, email-verification tokens), Mailpit for SMTP (inbox UI at http://localhost:8025). Real SMTP needs only `.env` changes (`MAIL_*`); emails are Thymeleaf templates in `templates/mail/` with texts in `messages*.properties`, rendered in the request's `Accept-Language`.
-- LocalStack 4.3 on 4566, S3 only. `localstack/init-s3.sh` creates the private bucket (`S3_BUCKET`) with CORS for browser uploads. Signature validation is on, so presigned URLs behave like real S3. Tests need it running.
-- All ports/credentials come from `.env` (git-ignored; copy `.env.example` to create it). Both `docker-compose.yml` and `application.properties` read it (Spring via `spring.config.import=optional:file:.env[.properties]`, resolved from the working directory, so run from the project root). Add new settings to `.env`, `.env.example`, then reference them as `${VAR}`.
+- LocalStack 4.3 on 4566, S3 only. `localstack/init-s3.sh` creates the private bucket (`S3_BUCKET`) with CORS for browser uploads. Signature validation is on, so presigned URLs behave like real S3. Tests use the test stack's copy.
+- All ports/credentials come from `.env` (git-ignored; copy `.env.example` to create it). Both `docker-compose.yml` and `application.properties` read it (Spring via `spring.config.import=optional:file:.env[.properties]`, resolved from the working directory, so run from the project root). Add new settings to `.env`, `.env.example` and `.env.test`, then reference them as `${VAR}`.
 
 ## Architecture notes
 
