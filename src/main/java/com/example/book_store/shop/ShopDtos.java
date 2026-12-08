@@ -19,19 +19,27 @@ record ShopRequest(
 
 /** The owner's view: includes the KYC state so the seller knows what to do next. */
 record MyShopResponse(Long id, String name, String slug, String description, String phone, String email,
-                      String pickupAddress, KycStatus kycStatus, String rejectionReason) {
-    static MyShopResponse of(Shop s, ShopKyc k) {
+                      String pickupAddress, String logoUrl, KycStatus kycStatus, String rejectionReason) {
+    static MyShopResponse of(Shop s, ShopKyc k, String logoUrl) {
         return new MyShopResponse(s.getId(), s.getName(), s.getSlug(), s.getDescription(), s.getPhone(), s.getEmail(),
-                s.getPickupAddress(), k == null ? KycStatus.NOT_SUBMITTED : k.getStatus(),
+                s.getPickupAddress(), logoUrl, k == null ? KycStatus.NOT_SUBMITTED : k.getStatus(),
                 k == null ? null : k.getRejectionReason());
     }
 }
 
 /** Public view: no owner, KYC or pickup address. */
-record ShopResponse(Long id, String name, String slug, String description, String phone, String email) {
-    static ShopResponse of(Shop s) {
-        return new ShopResponse(s.getId(), s.getName(), s.getSlug(), s.getDescription(), s.getPhone(), s.getEmail());
+record ShopResponse(Long id, String name, String slug, String description, String phone, String email,
+                    String logoUrl) {
+    static ShopResponse of(Shop s, String logoUrl) {
+        return new ShopResponse(s.getId(), s.getName(), s.getSlug(), s.getDescription(), s.getPhone(), s.getEmail(),
+                logoUrl);
     }
+}
+
+record LogoUploadRequest(@NotBlank String contentType, @Positive @Max(ShopService.MAX_LOGO_SIZE) long size) {
+}
+
+record LogoRequest(@NotBlank String key) {
 }
 
 record UploadUrlRequest(
@@ -40,7 +48,7 @@ record UploadUrlRequest(
         @Positive @Max(KycService.MAX_FILE_SIZE) long size) {
 }
 
-/** Client uploads with {@code PUT uploadUrl}, sending exactly these headers, then submits {@code key} in the KYC. */
+/** Client uploads with {@code PUT uploadUrl}, sending exactly these headers, then submits {@code key} (KYC document or logo). */
 record UploadUrlResponse(String key, URL uploadUrl, Map<String, String> headers, Instant expiresAt) {
 }
 

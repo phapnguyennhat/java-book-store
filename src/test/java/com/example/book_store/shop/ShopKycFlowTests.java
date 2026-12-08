@@ -1,5 +1,6 @@
 package com.example.book_store.shop;
 
+import com.example.book_store.storage.FileStorage;
 import com.jayway.jsonpath.JsonPath;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import static org.hamcrest.Matchers.not;
 import static org.hamcrest.Matchers.oneOf;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -44,6 +46,8 @@ class ShopKycFlowTests {
     MockMvc mvc;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    FileStorage storage;
 
     @Test
     void individualSellerIsReviewedByAdmin() throws Exception {
@@ -212,6 +216,47 @@ class ShopKycFlowTests {
                 .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.business.taxCode").value("0101234567"))
                 .andExpect(jsonPath("$.documents.BUSINESS_LICENSE").exists());
+    }
+
+    @Test
+    void sellerUploadsAndReplacesTheShopLogo() throws Exception {
+        Cookie seller = login(signup());
+        String image = "{\"contentType\":\"image/jpeg\",\"size\":" + JPEG.length + "}";
+        json(post("/api/my-shop/logo/upload-url"), seller, image).andExpect(status().isNotFound()); // no shop yet
+        json(post("/api/my-shop"), seller, shop("logo-" + UUID.randomUUID().toString().substring(0, 8)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.logoUrl").doesNotExist());
+
+        json(post("/api/my-shop/logo/upload-url"), seller, image.replace("image/jpeg", "application/pdf"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("shop.logo-content-type"));
+        json(post("/api/my-shop/logo/upload-url"), seller, "{\"contentType\":\"image/png\",\"size\":5242881}")
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors.size").exists());
+
+        Map<String, Object> first = JsonPath.read(json(post("/api/my-shop/logo/upload-url"), seller, image)
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$");
+        String firstKey = "{\"key\":\"" + first.get("key") + "\"}";
+        json(put("/api/my-shop/logo"), seller, firstKey) // nothing uploaded yet
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("shop.logo-invalid"));
+        assertEquals(200, s3Put((String) first.get("uploadUrl"), "image/jpeg", JPEG));
+
+        // another seller cannot claim this shop's file
+        Cookie other = login(signup());
+        json(post("/api/my-shop"), other, shop("logo-" + UUID.randomUUID().toString().substring(0, 8)));
+        json(put("/api/my-shop/logo"), other, firstKey).andExpect(status().isBadRequest());
+
+        String url = JsonPath.read(json(put("/api/my-shop/logo"), seller, firstKey).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString(), "$.logoUrl");
+        assertArrayEquals(JPEG, http.send(HttpRequest.newBuilder(URI.create(url)).build(),
+                HttpResponse.BodyHandlers.ofByteArray()).body());
+        json(put("/api/my-shop/logo"), seller, firstKey).andExpect(status().isOk()); // a retry must not delete the file
+
+        Map<String, Object> second = JsonPath.read(json(post("/api/my-shop/logo/upload-url"), seller, image)
+                .andReturn().getResponse().getContentAsString(), "$");
+        assertEquals(200, s3Put((String) second.get("uploadUrl"), "image/jpeg", JPEG));
+        json(put("/api/my-shop/logo"), seller, "{\"key\":\"" + second.get("key") + "\"}").andExpect(status().isOk());
+        assertFalse(storage.exists((String) first.get("key"))); // the replaced file is gone
+        // editing the shop keeps the logo
+        json(put("/api/my-shop"), seller, shop("logo-" + UUID.randomUUID().toString().substring(0, 8)))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.logoUrl").isString());
     }
 
     // --- helpers ---

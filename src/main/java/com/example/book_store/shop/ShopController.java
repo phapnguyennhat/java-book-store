@@ -36,6 +36,18 @@ class ShopController {
         return shops.update(userId(jwt), r);
     }
 
+    /** Step 1 of the logo: get a presigned URL, then PUT the image to it directly. */
+    @PostMapping("/api/my-shop/logo/upload-url")
+    UploadUrlResponse logoUploadUrl(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody LogoUploadRequest r) {
+        return shops.logoUploadUrl(userId(jwt), r);
+    }
+
+    /** Step 2: make the uploaded image the shop's logo; the replaced one is deleted. */
+    @PutMapping("/api/my-shop/logo")
+    MyShopResponse setLogo(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody LogoRequest r) {
+        return shops.setLogo(userId(jwt), r.key());
+    }
+
     /** Step 1 of KYC documents: get a presigned URL, then PUT the file to it directly (not through this API). */
     @PostMapping("/api/my-shop/kyc/upload-urls")
     UploadUrlResponse uploadUrl(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody UploadUrlRequest r) {
