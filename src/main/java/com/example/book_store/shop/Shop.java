@@ -23,6 +23,7 @@ class Shop {
     private String phone;
     private String email;
     private String pickupAddress;
+    private String logoKey;
     private boolean locked; // set by an admin: hidden from the storefront
     @Column(insertable = false, updatable = false) // DB default
     private Instant createdAt;

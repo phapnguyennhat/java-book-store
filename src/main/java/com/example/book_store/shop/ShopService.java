@@ -1,8 +1,10 @@
 package com.example.book_store.shop;
 
 import com.example.book_store.auth.AccountDeleted;
+import com.example.book_store.storage.FileStorage;
 import com.example.book_store.web.ApiErrors;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -10,22 +12,32 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class ShopService {
+    static final long MAX_LOGO_SIZE = 5 * 1024 * 1024;
+    private static final Set<String> LOGO_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
+    private static final Duration UPLOAD_TTL = Duration.ofMinutes(10);
+
     private final ShopRepository shops;
     private final ShopKycRepository kycs;
+    private final FileStorage storage;
 
     MyShopResponse create(Long ownerId, ShopRequest r) {
         if (shops.existsByOwnerId(ownerId)) throw alreadyExists();
         if (shops.existsBySlug(r.slug())) throw slugTaken();
         Shop shop = apply(Shop.builder().ownerId(ownerId).build(), r);
         try {
-            return MyShopResponse.of(shops.saveAndFlush(shop), null);
+            return MyShopResponse.of(shops.saveAndFlush(shop), null, null);
         } catch (DataIntegrityViolationException e) { // a concurrent request won the unique owner/slug
             throw shops.existsByOwnerId(ownerId) ? alreadyExists() : slugTaken();
         }
@@ -40,13 +52,47 @@ public class ShopService {
         } catch (DataIntegrityViolationException e) { // a concurrent request took the slug after our check
             throw slugTaken();
         }
-        return MyShopResponse.of(shop, kycs.findById(shop.getId()).orElse(null));
+        return MyShopResponse.of(shop, kycs.findById(shop.getId()).orElse(null), logoUrl(shop));
     }
 
     @Transactional(readOnly = true)
     MyShopResponse mine(Long ownerId) {
         Shop shop = owned(ownerId);
-        return MyShopResponse.of(shop, kycs.findById(shop.getId()).orElse(null));
+        return MyShopResponse.of(shop, kycs.findById(shop.getId()).orElse(null), logoUrl(shop));
+    }
+
+    UploadUrlResponse logoUploadUrl(Long ownerId, LogoUploadRequest r) {
+        Long shopId = owned(ownerId).getId();
+        if (!LOGO_TYPES.contains(r.contentType())) {
+            throw ApiErrors.of(HttpStatus.BAD_REQUEST, "shop.logo-content-type", "Content type not allowed",
+                    r.contentType());
+        }
+        // the shop id in the key is what later proves the image was uploaded for this shop
+        String key = "shops/%d/%s".formatted(shopId, UUID.randomUUID());
+        return new UploadUrlResponse(key, storage.uploadUrl(key, r.contentType(), r.size(), UPLOAD_TTL),
+                Map.of("Content-Type", r.contentType(), "Content-Length", String.valueOf(r.size())),
+                Instant.now().plus(UPLOAD_TTL));
+    }
+
+    // Not @Transactional: the S3 calls must not run inside a transaction.
+    MyShopResponse setLogo(Long ownerId, String key) {
+        Shop shop = owned(ownerId);
+        if (!key.matches("shops/" + shop.getId() + "/[0-9a-f-]{36}") || !storage.exists(key)) {
+            throw ApiErrors.of(HttpStatus.BAD_REQUEST, "shop.logo-invalid", "Image is missing or was not uploaded");
+        }
+        shops.updateLogoKey(shop.getId(), key);
+        String old = shop.getLogoKey();
+        if (old != null && !old.equals(key)) deleteLogo(old);
+        return mine(ownerId);
+    }
+
+    /** Best effort, after the save committed: a failure only leaves an orphan in the bucket. */
+    private void deleteLogo(String key) {
+        try {
+            storage.delete(key);
+        } catch (RuntimeException e) {
+            log.warn("Could not delete replaced shop logo {}", key, e);
+        }
     }
 
     /** Only approved, unlocked shops are public; anything else looks like it does not exist. */
@@ -54,7 +100,7 @@ public class ShopService {
     ShopResponse publicBySlug(String slug) {
         return shops.findBySlug(slug).filter(s -> !s.isLocked())
                 .filter(s -> kycs.findById(s.getId()).map(k -> k.getStatus() == KycStatus.APPROVED).orElse(false))
-                .map(ShopResponse::of).orElseThrow(ShopService::notFound);
+                .map(s -> ShopResponse.of(s, logoUrl(s))).orElseThrow(ShopService::notFound);
     }
 
     /** Admin lock/unlock. Idempotent: locking a locked shop is not an error. */
@@ -89,6 +135,10 @@ public class ShopService {
 
     Shop owned(Long ownerId) {
         return shops.findByOwnerId(ownerId).orElseThrow(ShopService::notFound);
+    }
+
+    private String logoUrl(Shop s) {
+        return s.getLogoKey() == null ? null : storage.downloadUrl(s.getLogoKey(), Duration.ofHours(1)).toString();
     }
 
     private static Shop apply(Shop s, ShopRequest r) {

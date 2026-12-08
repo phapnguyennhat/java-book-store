@@ -21,7 +21,8 @@ ENV = dict(line.split("=", 1) for line in (ROOT / ".env").read_text().splitlines
 
 # Argon2 hash of "seed-password-123", made with the app's own Argon2PasswordEncoder.
 PASSWORD_HASH = "$argon2id$v=19$m=16384,t=2,p=1$oisFE2F7iGktaQ3/5SAIJg$3UwhPoi5iAp0tWJL+HwYtq9a5FhrRbYXbPBjWZopWHw"
-# Made-up sellers (not the Shopee ones): slug, name, legal name. assets/books.tsv says who sells what.
+# Made-up sellers: slug, name, legal name. assets/books.tsv says who sells what.
+# Their logos (assets/shops/) are real Shopee sellers' avatars: local demo use only.
 SHOPS = [
     ("nha-sach-hoa-sen", "Nhà Sách Hoa Sen", "NGUYEN VAN SEN"),
     ("tiem-sach-may", "Tiệm Sách Mây", "TRAN THI MAY"),
@@ -111,6 +112,8 @@ def main():
     assert ENV.get("S3_ENDPOINT", "").startswith(("http://localhost:", "http://127.0.0.1:")), \
         "refusing to seed a non-local S3"
     books = load_books()  # fail on bad data before writing anything
+    logos = {slug: ASSETS / "shops" / f"{slug}.jpg" for slug, _, _ in SHOPS}
+    assert all(path.exists() for path in logos.values()), "every shop needs assets/shops/<slug>.jpg"
 
     with tempfile.NamedTemporaryFile(suffix=".png") as f:
         f.write(PLACEHOLDER)
@@ -129,6 +132,12 @@ def main():
                 SELECT u.id || ' ' || s.id FROM users u JOIN shops s ON s.owner_id = u.id
                 WHERE u.email = {q(email)} AND u.deleted_at IS NULL;
             """)
+            # a logo the seller uploaded and that still exists wins; the seeded one is re-uploaded (same key)
+            current = sql(f"SELECT logo_key FROM shops WHERE id = {shop_id} AND logo_key IS NOT NULL;")
+            seeded = f"shops/{shop_id}/{uuid.uuid5(uuid.NAMESPACE_URL, f'{slug}/logo')}"
+            if not current or current == [seeded] or not exists(current[0]):
+                logo = upload(logos[slug], f"shops/{shop_id}", f"{slug}/logo")
+                sql(f"UPDATE shops SET logo_key = {q(logo)} WHERE id = {shop_id};")
             docs = [upload(Path(f.name), f"kyc/{owner_id}/{t}", f"{slug}/{t}")
                     for t in ("ID_FRONT", "ID_BACK", "SELFIE")]
             sql(f"""
@@ -179,9 +188,11 @@ def main():
     [count] = sql(f"SELECT count(*) {mine} AND b.title IN ({titles});")
     assert int(count) == len(books), f"expected {len(books)} seeded books, found {count}"
     keys = sql(f"SELECT i.image_key FROM book_images i WHERE i.book_id IN (SELECT b.id {mine} AND b.deleted_at IS NULL);")
-    missing = [k for k in keys if not exists(k)]
+    logo_keys = sql(f"SELECT logo_key FROM shops WHERE email IN ({emails}) AND logo_key IS NOT NULL;")
+    assert len(logo_keys) == len(SHOPS), f"expected {len(SHOPS)} shop logos, found {len(logo_keys)}"
+    missing = [k for k in keys + logo_keys if not exists(k)]
     assert not missing, f"images missing in S3: {missing}"
-    print(f"OK: {count} books, {len(keys)} book images")
+    print(f"OK: {count} books, {len(keys)} book images, {len(logo_keys)} shop logos")
 
 
 if __name__ == "__main__":
