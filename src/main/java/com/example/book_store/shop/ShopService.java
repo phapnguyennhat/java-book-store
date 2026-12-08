@@ -10,6 +10,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
 
+import java.util.Collection;
+import java.util.Map;
+import java.util.stream.Collectors;
+
 @Service
 @RequiredArgsConstructor
 public class ShopService {
@@ -66,6 +70,12 @@ public class ShopService {
             shop.setLocked(true);
             shops.saveAndFlush(shop);
         });
+    }
+
+    /** Shop names by id, for listings that show the seller. */
+    @Transactional(readOnly = true)
+    public Map<Long, String> names(Collection<Long> ids) {
+        return shops.findAllById(ids).stream().collect(Collectors.toMap(Shop::getId, Shop::getName));
     }
 
     /** The owner's shop id, for selling: 404 shop.not-found without a shop, 403 shop.not-approved until KYC is approved. */

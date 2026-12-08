@@ -11,6 +11,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.JpaSort;
 import org.springframework.data.web.PagedModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-/** A seller's own catalog. Every call is scoped to the caller's shop, which must be KYC-approved. */
+/** A seller's own catalog (scoped to the caller's KYC-approved shop), and the public storefront listing. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -61,6 +62,21 @@ class BookService {
         Long shopId = shops.sellingShopId(ownerId);
         var page = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), NEWEST_FIRST);
         return new PagedModel<>(books.findByShopIdAndDeletedAtIsNull(shopId, page).map(this::toResponse));
+    }
+
+    /**
+     * Visible books only (see BookRepository.findOnStorefront). NEW and DEALS are newest first, DEALS only discounted.
+     * shortcut: SUGGESTED is a random order (pages may repeat books); rank by orders once the orders module exists.
+     */
+    @Transactional(readOnly = true)
+    PagedModel<StorefrontBookResponse> storefront(Shelf shelf, Pageable pageable) {
+        Sort sort = shelf == Shelf.SUGGESTED ? JpaSort.unsafe("random()") : NEWEST_FIRST;
+        var page = books.findOnStorefront(shelf == Shelf.DEALS,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
+        Map<Long, String> shopNames = shops.names(page.map(Book::getShopId).toSet());
+        return new PagedModel<>(page.map(b -> new StorefrontBookResponse(b.getId(), b.getTitle(), b.getAuthor(),
+                b.getPrice(), b.getDiscountedPrice(), storage.downloadUrl(b.getImageKeys().getFirst(), DOWNLOAD_TTL).toString(),
+                shopNames.get(b.getShopId()))));
     }
 
     // Not @Transactional on create/update: the image check calls S3, which must not run inside a transaction.

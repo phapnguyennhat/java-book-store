@@ -35,6 +35,16 @@ record BookResponse(Long id, String title, String author, Long categoryId, BookL
                     boolean hidden, long orderCount, Instant createdAt) {
 }
 
+/** A book on the storefront. {@code price} is the list price; the buyer pays {@code discountedPrice} when set. */
+record StorefrontBookResponse(Long id, String title, String author, long price, Long discountedPrice, String coverUrl,
+                              String shopName) {
+}
+
+/** Storefront shelves; see BookService.storefront. */
+enum Shelf {
+    NEW, DEALS, SUGGESTED
+}
+
 record VisibilityRequest(@NotNull Boolean hidden) {
 }
 
