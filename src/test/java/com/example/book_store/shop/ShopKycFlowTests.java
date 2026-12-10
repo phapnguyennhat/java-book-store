@@ -143,7 +143,7 @@ class ShopKycFlowTests {
                 .andExpect(jsonPath("$.pickupAddress").doesNotExist());
 
         // no book API yet, so seed two straight into the table for the admin list's count
-        jdbc.update("insert into books (title, author, shop_id) values ('A', 'X', ?), ('B', 'Y', ?)", Long.parseLong(shopId), Long.parseLong(shopId));
+        jdbc.update("insert into books (title, slug, author, shop_id) values ('A', 'a', 'X', ?), ('B', 'b', 'Y', ?)", Long.parseLong(shopId), Long.parseLong(shopId));
         // admin list (no status = every submitted KYC) carries the shop's contact details; counts cover all three
         mvc.perform(get("/api/admin/kyc?size=100").cookie(admin))
                 .andExpect(jsonPath("$.content[?(@.shopId == " + shopId + ")].email").value(contains("shop@test.com")))

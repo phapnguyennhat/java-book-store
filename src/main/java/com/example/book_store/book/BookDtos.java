@@ -1,5 +1,6 @@
 package com.example.book_store.book;
 
+import com.example.book_store.shop.ShopSummary;
 import jakarta.validation.constraints.*;
 
 import java.net.URL;
@@ -30,14 +31,23 @@ record BookRequest(
  * {@code imageUrls} are presigned GETs valid for an hour, in the same order as {@code imageKeys} (sent back unchanged
  * by an edit that keeps them).
  */
-record BookResponse(Long id, String title, String author, Long categoryId, BookLanguage language, String description,
+record BookResponse(Long id, String slug, String title, String author, Long categoryId, BookLanguage language, String description,
                     int stock, long price, Long discountedPrice, List<String> imageKeys, List<String> imageUrls,
                     boolean hidden, long orderCount, Instant createdAt) {
 }
 
-/** A book on the storefront. {@code price} is the list price; the buyer pays {@code discountedPrice} when set. */
-record StorefrontBookResponse(Long id, String title, String author, long price, Long discountedPrice, String coverUrl,
-                              String shopName) {
+/**
+ * A book on the storefront, at {@code /books/{shopSlug}/{slug}}. {@code price} is the list price; the buyer pays
+ * {@code discountedPrice} when set.
+ */
+record StorefrontBookResponse(Long id, String slug, String title, String author, long price, Long discountedPrice,
+                              String coverUrl, String shopName, String shopSlug) {
+}
+
+/** A book's storefront page. {@code description} is sanitized HTML; {@code imageUrls} are presigned for an hour. */
+record BookDetailResponse(Long id, String slug, String title, String author, String description,
+                          BookLanguage language, long price, Long discountedPrice, int stock, List<String> imageUrls,
+                          ShopSummary shop) {
 }
 
 /** Storefront shelves; see BookService.storefront. */

@@ -20,6 +20,9 @@ public class Book {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
     private Long shopId;
+    /** URL key, unique within the shop. Set once from the title at create; edits keep it so links never break. */
+    @Column(updatable = false)
+    private String slug;
     private String title;
     private String author;
     private Long categoryId; // DB default 1 = "Other"; set to the fallback when its category is deleted

@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.web.PagedModel;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -21,6 +22,12 @@ class BookController {
     @GetMapping("/api/books")
     PagedModel<StorefrontBookResponse> list(@RequestParam(defaultValue = "NEW") Shelf shelf, Pageable pageable) {
         return books.storefront(shelf, pageable);
+    }
+
+    /** One book's page, by its URL {@code /books/{shopSlug}/{slug}}; 404 book.not-found when it isn't on the storefront. */
+    @GetMapping("/api/books/{shopSlug}/{slug}")
+    BookDetailResponse detail(@PathVariable String shopSlug, @PathVariable String slug) {
+        return books.detail(shopSlug, slug);
     }
 
     /**

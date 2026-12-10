@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Query;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 interface BookRepository extends JpaRepository<Book, Long> {
     /** What the storefront may show: not deleted or hidden, with a cover, from an unlocked shop whose KYC is approved. */
@@ -29,6 +30,14 @@ interface BookRepository extends JpaRepository<Book, Long> {
 
     @Query(ON_STOREFRONT)
     Page<Book> findOnStorefront(boolean discountedOnly, Pageable pageable);
+
+    /** One storefront book by its URL. Pass discountedOnly false: ON_STOREFRONT only needs it bound. */
+    @Query(ON_STOREFRONT + " and b.slug = :slug and b.shopId = (select s2.id from Shop s2 where s2.slug = :shopSlug)")
+    Optional<Book> findOnStorefront(boolean discountedOnly, String shopSlug, String slug);
+
+    /** The shop's slugs equal to {@code base} or {@code base-...}; base is [a-z0-9-], so nothing to escape in LIKE. */
+    @Query("select b.slug from Book b where b.shopId = :shopId and (b.slug = :base or b.slug like concat(:base, '-%'))")
+    Set<String> findSlugsLike(Long shopId, String base);
 
     /** Keyset page, newest first: the books after ({@code createdAt}, {@code id}). */
     @Query(ON_STOREFRONT + """

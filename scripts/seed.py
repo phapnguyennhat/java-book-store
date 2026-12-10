@@ -9,8 +9,10 @@ Seed sellers log in with <slug>@seed.example.com / seed-password-123.
 import base64
 import html
 import os
+import re
 import subprocess
 import tempfile
+import unicodedata
 import uuid
 from pathlib import Path
 
@@ -43,6 +45,14 @@ SHOPS = [
 # 1x1 PNG standing in for the KYC documents
 PLACEHOLDER = base64.b64decode(
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+
+def slugify(title):
+    """Same as BookService.slugify: "Đắc Nhân Tâm" -> "dac-nhan-tam"."""
+    ascii_ = unicodedata.normalize("NFD", title.replace("đ", "d").replace("Đ", "D"))
+    ascii_ = "".join(c for c in ascii_ if not unicodedata.combining(c)).lower()
+    slug = re.sub(r"[^a-z0-9]+", "-", ascii_).strip("-")[:80].rstrip("-")
+    return slug or "book"
 
 
 def q(value):
@@ -158,9 +168,9 @@ def main():
                 # a book already seeded (matched by title, even if soft-deleted) is not touched
                 sql(f"""
                     WITH book AS (
-                        INSERT INTO books (shop_id, title, author, category_id, description, language, price,
+                        INSERT INTO books (shop_id, slug, title, author, category_id, description, language, price,
                                            discounted_price, stock)
-                        SELECT {shop_id}, {q(title)}, {q(author)},
+                        SELECT {shop_id}, {q(slugify(title))}, {q(title)}, {q(author)},
                                COALESCE((SELECT id FROM categories WHERE name_en = {q(category)}), 1),
                                {q("<p>" + html.escape(description) + "</p>")}, 'VI', {price}, {q(discounted)},
                                {5 + i * 7 % 46}

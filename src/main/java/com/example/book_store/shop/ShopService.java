@@ -166,10 +166,11 @@ public class ShopService {
         });
     }
 
-    /** Shop names by id, for listings that show the seller. */
+    /** The seller of each shop id, for books on the storefront. */
     @Transactional(readOnly = true)
-    public Map<Long, String> names(Collection<Long> ids) {
-        return shops.findAllById(ids).stream().collect(Collectors.toMap(Shop::getId, Shop::getName));
+    public Map<Long, ShopSummary> summaries(Collection<Long> ids) {
+        return shops.findAllById(ids).stream().collect(Collectors.toMap(Shop::getId,
+                s -> new ShopSummary(s.getName(), s.getSlug(), logoUrl(s))));
     }
 
     /** The owner's shop id, for selling: 404 shop.not-found without a shop, 403 shop.not-approved until KYC is approved. */
