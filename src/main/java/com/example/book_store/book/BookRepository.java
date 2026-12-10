@@ -31,6 +31,13 @@ interface BookRepository extends JpaRepository<Book, Long> {
     @Query(ON_STOREFRONT)
     Page<Book> findOnStorefront(boolean discountedOnly, Pageable pageable);
 
+    /** Visible books of one approved, unlocked shop (verified by the caller), optionally filtered by category. */
+    @Query("""
+            select b from Book b
+            where b.shopId = :shopId and b.deletedAt is null and b.hidden = false and b.imageKeys is not empty
+              and (:categoryId is null or b.categoryId = :categoryId)""")
+    Page<Book> findShopOnStorefront(Long shopId, Long categoryId, Pageable pageable);
+
     /** One storefront book by its URL. Pass discountedOnly false: ON_STOREFRONT only needs it bound. */
     @Query(ON_STOREFRONT + " and b.slug = :slug and b.shopId = (select s2.id from Shop s2 where s2.slug = :shopSlug)")
     Optional<Book> findOnStorefront(boolean discountedOnly, String shopSlug, String slug);

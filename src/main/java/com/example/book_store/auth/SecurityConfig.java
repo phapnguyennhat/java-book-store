@@ -47,7 +47,7 @@ class SecurityConfig {
                                 "/api/auth/verify-email", "/api/auth/resend-verification", "/api/auth/forgot-password", "/api/auth/reset-password",
                                 "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**",
                                 "/error").permitAll() // error dispatch: without it Security turns every 4xx/5xx into 401
-                        .requestMatchers(HttpMethod.GET, "/api/shops", "/api/shops/{slug}", "/api/feed/books", "/api/feed/shops", "/api/banks", "/api/categories", "/api/books", "/api/books/{shopSlug}/{slug}").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/shops", "/api/shops/{slug}", "/api/shops/{slug}/categories", "/api/shops/{slug}/books", "/api/feed/books", "/api/feed/shops", "/api/banks", "/api/categories", "/api/books", "/api/books/{shopSlug}/{slug}").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o.bearerTokenResolver(fromCookie)

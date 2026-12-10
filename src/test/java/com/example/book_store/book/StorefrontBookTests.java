@@ -126,6 +126,59 @@ class StorefrontBookTests {
     }
 
     @Test
+    void shopBooksSupportCategoryFilterOffsetPaginationAndSorting() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        long open = shop(tag + "-open", "APPROVED", false);
+        long other = shop(tag + "-other", "APPROVED", false);
+        long locked = shop(tag + "-locked", "APPROVED", true);
+        String openSlug = shopSlug(open);
+
+        long catA = jdbc.queryForObject("insert into categories (name_en, name_vi, position) values (?, ?, 100) returning id",
+                Long.class, tag + "-catA", tag + "-catA-vi");
+        long catB = jdbc.queryForObject("insert into categories (name_en, name_vi, position) values (?, ?, 101) returning id",
+                Long.class, tag + "-catB", tag + "-catB-vi");
+
+        // effective prices: Beta=50 (discounted from 200), Alpha=100, Gamma=150
+        pricedBook(open, "Gamma", catA, 150, null, false, false);
+        pricedBook(open, "Alpha", catA, 100, null, false, false);
+        pricedBook(open, "Beta", catB, 200, 50L, false, false);
+        pricedBook(open, "Hidden", catA, 10, null, true, false);
+        pricedBook(open, "Deleted", catA, 10, null, false, true);
+        pricedBook(other, "OtherShop", catA, 10, null, false, false);
+
+        // default: newest first (Beta, Alpha, Gamma), offset pagination
+        mvc.perform(get("/api/shops/{slug}/books?page=0&size=2", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Beta", "Alpha")))
+                .andExpect(jsonPath("$.page.totalElements").value(3))
+                .andExpect(jsonPath("$.page.totalPages").value(2));
+        mvc.perform(get("/api/shops/{slug}/books?page=1&size=2", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Gamma")));
+
+        // category filter
+        mvc.perform(get("/api/shops/{slug}/books?categoryId=" + catA, openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Alpha", "Gamma")))
+                .andExpect(jsonPath("$.page.totalElements").value(2));
+
+        // price sort uses effective price (discountedPrice when set)
+        mvc.perform(get("/api/shops/{slug}/books?sort=price,asc", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Beta", "Alpha", "Gamma")));
+        mvc.perform(get("/api/shops/{slug}/books?sort=price,desc", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Gamma", "Alpha", "Beta")));
+
+        // title sort, unknown sort falls back safely
+        mvc.perform(get("/api/shops/{slug}/books?sort=title,asc", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Alpha", "Beta", "Gamma")));
+        mvc.perform(get("/api/shops/{slug}/books?sort=bogus,desc", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[*].title").value(contains("Beta", "Alpha", "Gamma")));
+
+        // locked or missing shop -> 404 shop.not-found
+        mvc.perform(get("/api/shops/{slug}/books", shopSlug(locked))).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("shop.not-found"));
+        mvc.perform(get("/api/shops/missing-" + tag + "/books")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("shop.not-found"));
+    }
+
+    @Test
     void slugifyKeepsAsciiWordsOfTheTitle() {
         assertThat(BookService.slugify("Đắc Nhân Tâm")).isEqualTo("dac-nhan-tam");
         assertThat(BookService.slugify("  Harry Potter & the Philosopher's Stone (2nd ed.) ")).isEqualTo("harry-potter-the-philosopher-s-stone-2nd-ed");
@@ -175,8 +228,12 @@ class StorefrontBookTests {
     }
 
     private void book(long shopId, String title, Long discounted, boolean hidden, boolean deleted) {
-        Long id = jdbc.queryForObject("insert into books (shop_id, title, slug, author, price, discounted_price, hidden, deleted_at)"
-                + " values (?, ?, ?, 'A', 100, ?, ?, ?) returning id", Long.class, shopId, title, title, discounted, hidden,
+        pricedBook(shopId, title, 1L, 100, discounted, hidden, deleted);
+    }
+
+    private void pricedBook(long shopId, String title, long categoryId, long price, Long discounted, boolean hidden, boolean deleted) {
+        Long id = jdbc.queryForObject("insert into books (shop_id, title, slug, author, category_id, price, discounted_price, hidden, deleted_at)"
+                + " values (?, ?, ?, 'A', ?, ?, ?, ?, ?) returning id", Long.class, shopId, title, title.toLowerCase(), categoryId, price, discounted, hidden,
                 deleted ? java.sql.Timestamp.from(java.time.Instant.now()) : null);
         jdbc.update("insert into book_images (book_id, position, image_key) values (?, 0, ?)", id, "books/" + shopId + "/x");
     }

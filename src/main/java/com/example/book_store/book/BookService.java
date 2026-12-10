@@ -91,6 +91,16 @@ class BookService {
         return new PagedModel<>(page.map(b -> toStorefront(b, sellers)));
     }
 
+    /** Offset pages of one storefront shop's visible books, optionally filtered by category. */
+    @Transactional(readOnly = true)
+    PagedModel<StorefrontBookResponse> byShop(String shopSlug, Long categoryId, Sort sort, Pageable pageable) {
+        Long shopId = shops.storefrontShopId(shopSlug);
+        var page = books.findShopOnStorefront(shopId, categoryId,
+                PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
+        Map<Long, ShopSummary> sellers = page.isEmpty() ? Map.of() : shops.summaries(List.of(shopId));
+        return new PagedModel<>(page.map(b -> toStorefront(b, sellers)));
+    }
+
     /**
      * Keyset (cursor) pages of a shelf, for infinite scroll; same books and order as {@link #storefront}, except
      * SUGGESTED is a seeded shuffle (the seed rides in the cursor) so scrolling on never repeats or skips a book.

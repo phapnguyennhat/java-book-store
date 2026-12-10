@@ -1,5 +1,6 @@
 package com.example.book_store.category;
 
+import com.example.book_store.shop.ShopService;
 import com.example.book_store.storage.FileStorage;
 import com.example.book_store.web.ApiErrors;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +27,7 @@ class CategoryService {
     private static final Duration DOWNLOAD_TTL = Duration.ofHours(1);
 
     private final CategoryRepository categories;
+    private final ShopService shops;
     private final FileStorage storage;
 
     ImageUploadResponse uploadUrl(ImageUploadRequest r) {
@@ -47,6 +49,16 @@ class CategoryService {
     @Transactional(readOnly = true)
     List<PublicCategoryResponse> publicList() {
         return list().stream()
+                .map(c -> new PublicCategoryResponse(c.id(), c.nameEn(), c.nameVi(), c.imageUrl()))
+                .toList();
+    }
+
+    /** Categories in which this approved, unlocked shop currently has storefront-visible books; same display order. */
+    @Transactional(readOnly = true)
+    List<PublicCategoryResponse> forShop(String shopSlug) {
+        Long shopId = shops.storefrontShopId(shopSlug);
+        return categories.findForShop(shopId).stream()
+                .map(this::toResponse)
                 .map(c -> new PublicCategoryResponse(c.id(), c.nameEn(), c.nameVi(), c.imageUrl()))
                 .toList();
     }

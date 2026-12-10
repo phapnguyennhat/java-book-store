@@ -27,12 +27,12 @@ record MyShopResponse(Long id, String name, String slug, String description, Str
     }
 }
 
-/** Public view: no owner, KYC or pickup address. */
+/** Public view: no owner, KYC or pickup address. {@code verifiedAt} is when its KYC was approved. */
 record ShopResponse(Long id, String name, String slug, String description, String phone, String email,
-                    String logoUrl) {
-    static ShopResponse of(Shop s, String logoUrl) {
+                    String logoUrl, Instant verifiedAt) {
+    static ShopResponse of(Shop s, String logoUrl, Instant verifiedAt) {
         return new ShopResponse(s.getId(), s.getName(), s.getSlug(), s.getDescription(), s.getPhone(), s.getEmail(),
-                logoUrl);
+                logoUrl, verifiedAt);
     }
 }
 
