@@ -64,7 +64,7 @@ class AdminCategoryTests {
                 id + "@shop.test");
         jdbc.update("insert into shops (owner_id, name, slug, description, phone, email, pickup_address) select id, 'S', ?, 'd', '0', 's@s.t', 'a' from users where email = ?",
                 "s" + id, id + "@shop.test");
-        jdbc.update("insert into books (title, author, shop_id, category_id) select 'T', 'A', id, ? from shops where slug = ?",
+        jdbc.update("insert into books (title, slug, author, shop_id, category_id) select 'T', 't', 'A', id, ? from shops where slug = ?",
                 Long.parseLong(id), "s" + id);
 
         mvc.perform(delete(BASE + "/1").cookie(admin)).andExpect(status().isConflict());

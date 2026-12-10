@@ -71,10 +71,14 @@ class SellerBookTests {
                 .andExpect(jsonPath("$.description").value(containsString("<strong>bold</strong>")))
                 .andExpect(jsonPath("$.imageUrls.length()").value(2))
                 .andExpect(jsonPath("$.orderCount").value(0))
+                .andExpect(jsonPath("$.slug").value("de-men")) // from the title "Dế Mèn"
                 .andReturn().getResponse().getContentAsString(), "$.id").toString();
 
-        json(put(BASE + "/" + id), me, body(1, 120_000, null, "\"" + back + "\"")).andExpect(status().isOk())
-                .andExpect(jsonPath("$.price").value(120_000)).andExpect(jsonPath("$.imageKeys[0]").value(back));
+        json(put(BASE + "/" + id), me, body(1, 120_000, null, "\"" + back + "\"").replace("Dế Mèn", "Dế Mèn phiêu lưu ký"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.price").value(120_000))
+                .andExpect(jsonPath("$.title").value("Dế Mèn phiêu lưu ký"))
+                .andExpect(jsonPath("$.slug").value("de-men")) // fixed at create: old links keep working
+                .andExpect(jsonPath("$.imageKeys[0]").value(back));
         assertFalse(storage.exists(cover)); // dropped from the list: deleted from storage
         assertTrue(storage.exists(back));
         json(put(BASE + "/" + id), them, body(1, 1, null, "\"" + back + "\"")).andExpect(status().isNotFound());
@@ -91,6 +95,9 @@ class SellerBookTests {
         mvc.perform(get(BASE).cookie(me)).andExpect(jsonPath("$.page.totalElements").value(0));
         assertEquals(1, jdbc.queryForObject("select count(*) from books where id = ? and deleted_at is not null",
                 Integer.class, Long.parseLong(id))); // soft: the row stays
+        // the deleted book keeps its slug, so a new book with the same title gets the next one: no URL reuse
+        json(post(BASE), me, body(1, 100, null, "\"" + back + "\"")).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.slug").value("de-men-2"));
     }
 
     private void shop(String email, String status) {

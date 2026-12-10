@@ -45,7 +45,7 @@ class StorefrontBookTests {
         book(open, "deleted", null, false, true);
         book(draft, "draft", null, false, false);
         book(locked, "locked", null, false, false);
-        jdbc.update("insert into books (shop_id, title, author) values (?, 'no cover', 'A')", open); // bare rows, as other tests insert
+        jdbc.update("insert into books (shop_id, title, slug, author) values (?, 'no cover', 'no-cover', 'A')", open); // bare rows, as other tests insert
         String mine = "$.content[?(@.shopName =~ /" + tag + ".*/)]";
 
         // newest first: "deal" was inserted after "plain"
@@ -95,6 +95,49 @@ class StorefrontBookTests {
                 .andExpect(jsonPath("$.code").value("cursor.invalid"));
     }
 
+    @Test
+    void bookPageIsFoundByShopSlugAndBookSlugWhileOnTheStorefront() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        long open = shop(tag + "-open", "APPROVED", false);
+        long other = shop(tag + "-other", "APPROVED", false);
+        long locked = shop(tag + "-locked", "APPROVED", true);
+        book(open, "plain", 80L, false, false);
+        book(open, "hidden", null, true, false);
+        book(locked, "plain", null, false, false);
+        String openSlug = shopSlug(open);
+
+        mvc.perform(get("/api/books/{shop}/plain", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.slug").value("plain"))
+                .andExpect(jsonPath("$.title").value("plain"))
+                .andExpect(jsonPath("$.discountedPrice").value(80))
+                .andExpect(jsonPath("$.imageUrls[0]").value(startsWith("http")))
+                .andExpect(jsonPath("$.shop.name").value(tag + "-open"))
+                .andExpect(jsonPath("$.shop.slug").value(openSlug));
+        // shelves carry both halves of the URL
+        mvc.perform(get("/api/books?size=100")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[?(@.shopName == '" + tag + "-open')].shopSlug").value(contains(openSlug)))
+                .andExpect(jsonPath("$.content[?(@.shopName == '" + tag + "-open')].slug").value(contains("plain")));
+
+        mvc.perform(get("/api/books/{shop}/hidden", openSlug)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("book.not-found"));
+        mvc.perform(get("/api/books/{shop}/plain", shopSlug(other))).andExpect(status().isNotFound()); // another shop's slug
+        mvc.perform(get("/api/books/{shop}/plain", shopSlug(locked))).andExpect(status().isNotFound());
+        mvc.perform(get("/api/books/nope-" + tag + "/plain")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void slugifyKeepsAsciiWordsOfTheTitle() {
+        assertThat(BookService.slugify("Đắc Nhân Tâm")).isEqualTo("dac-nhan-tam");
+        assertThat(BookService.slugify("  Harry Potter & the Philosopher's Stone (2nd ed.) ")).isEqualTo("harry-potter-the-philosopher-s-stone-2nd-ed");
+        assertThat(BookService.slugify("ノルウェイの森")).isEqualTo("book");
+        String longSlug = BookService.slugify("word ".repeat(40));
+        assertThat(longSlug).hasSizeLessThanOrEqualTo(80).doesNotEndWith("-").startsWith("word-word");
+    }
+
+    private String shopSlug(long shopId) {
+        return jdbc.queryForObject("select slug from shops where id = ?", String.class, shopId);
+    }
+
     /** Ids of the whole shelf, slice by slice; collects titles into {@code titles} when given. */
     private List<Integer> walk(String shelf, int size, List<String> titles) throws Exception {
         List<Integer> ids = new ArrayList<>();
@@ -132,8 +175,8 @@ class StorefrontBookTests {
     }
 
     private void book(long shopId, String title, Long discounted, boolean hidden, boolean deleted) {
-        Long id = jdbc.queryForObject("insert into books (shop_id, title, author, price, discounted_price, hidden, deleted_at)"
-                + " values (?, ?, 'A', 100, ?, ?, ?) returning id", Long.class, shopId, title, discounted, hidden,
+        Long id = jdbc.queryForObject("insert into books (shop_id, title, slug, author, price, discounted_price, hidden, deleted_at)"
+                + " values (?, ?, ?, 'A', 100, ?, ?, ?) returning id", Long.class, shopId, title, title, discounted, hidden,
                 deleted ? java.sql.Timestamp.from(java.time.Instant.now()) : null);
         jdbc.update("insert into book_images (book_id, position, image_key) values (?, 0, ?)", id, "books/" + shopId + "/x");
     }

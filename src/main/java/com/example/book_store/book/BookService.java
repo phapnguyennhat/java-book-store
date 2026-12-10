@@ -1,6 +1,7 @@
 package com.example.book_store.book;
 
 import com.example.book_store.shop.ShopService;
+import com.example.book_store.shop.ShopSummary;
 import com.example.book_store.storage.FileStorage;
 import com.example.book_store.web.ApiErrors;
 import com.example.book_store.web.CursorPage;
@@ -21,10 +22,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.ErrorResponseException;
 
+import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -39,6 +42,7 @@ import java.util.stream.Collectors;
 class BookService {
     static final int MAX_IMAGES = 5;
     static final long MAX_IMAGE_SIZE = 5 * 1024 * 1024;
+    private static final int MAX_SLUG = 80; // column is 100: room for a -n suffix
     private static final Set<String> IMAGE_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
     private static final Duration UPLOAD_TTL = Duration.ofMinutes(10);
     private static final Duration DOWNLOAD_TTL = Duration.ofHours(1);
@@ -83,8 +87,8 @@ class BookService {
         Sort sort = shelf == Shelf.SUGGESTED ? JpaSort.unsafe("random()") : NEWEST_FIRST;
         var page = books.findOnStorefront(shelf == Shelf.DEALS,
                 PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(), sort));
-        Map<Long, String> shopNames = shops.names(page.map(Book::getShopId).toSet());
-        return new PagedModel<>(page.map(b -> toStorefront(b, shopNames)));
+        Map<Long, ShopSummary> sellers = shops.summaries(page.map(Book::getShopId).toSet());
+        return new PagedModel<>(page.map(b -> toStorefront(b, sellers)));
     }
 
     /**
@@ -115,13 +119,28 @@ class BookService {
             rows = books.findOnStorefrontAfter(deals, k.createdAt(), k.id(), limit);
             next = b -> Cursors.encode(shelf.name(), b.getCreatedAt(), b.getId());
         }
-        Map<Long, String> shopNames = shops.names(rows.stream().map(Book::getShopId).collect(Collectors.toSet()));
-        return CursorPage.of(rows, n, b -> toStorefront(b, shopNames), next);
+        Map<Long, ShopSummary> sellers = shops.summaries(rows.stream().map(Book::getShopId).collect(Collectors.toSet()));
+        return CursorPage.of(rows, n, b -> toStorefront(b, sellers), next);
     }
 
-    private StorefrontBookResponse toStorefront(Book b, Map<Long, String> shopNames) {
-        return new StorefrontBookResponse(b.getId(), b.getTitle(), b.getAuthor(), b.getPrice(), b.getDiscountedPrice(),
-                storage.downloadUrl(b.getImageKeys().getFirst(), DOWNLOAD_TTL).toString(), shopNames.get(b.getShopId()));
+    /**
+     * Same visibility as the shelves. shortcut: shop slugs are editable, so renaming a shop 404s its old book URLs;
+     * keep old shop slugs and 301 from them if that starts to cost search traffic.
+     */
+    @Transactional(readOnly = true)
+    BookDetailResponse detail(String shopSlug, String slug) {
+        Book b = books.findOnStorefront(false, shopSlug, slug).orElseThrow(BookService::notFound);
+        List<String> urls = b.getImageKeys().stream().map(k -> storage.downloadUrl(k, DOWNLOAD_TTL).toString()).toList();
+        return new BookDetailResponse(b.getId(), b.getSlug(), b.getTitle(), b.getAuthor(), b.getDescription(),
+                b.getLanguage(), b.getPrice(), b.getDiscountedPrice(), b.getStock(), urls,
+                shops.summaries(List.of(b.getShopId())).get(b.getShopId()));
+    }
+
+    private StorefrontBookResponse toStorefront(Book b, Map<Long, ShopSummary> sellers) {
+        ShopSummary shop = sellers.get(b.getShopId());
+        return new StorefrontBookResponse(b.getId(), b.getSlug(), b.getTitle(), b.getAuthor(), b.getPrice(),
+                b.getDiscountedPrice(), storage.downloadUrl(b.getImageKeys().getFirst(), DOWNLOAD_TTL).toString(),
+                shop.name(), shop.slug());
     }
 
     // Not @Transactional on create/update: the image check calls S3, which must not run inside a transaction.
@@ -130,8 +149,30 @@ class BookService {
         checkImages(shopId, r.imageKeys());
         Book b = new Book();
         b.setShopId(shopId);
+        b.setSlug(freeSlug(shopId, slugify(r.title())));
         b.setCreatedAt(Instant.now());
         return save(b, r);
+    }
+
+    /**
+     * "Đắc Nhân Tâm!" → "dac-nhan-tam": diacritics dropped (đ by hand, it has no decomposition), runs of anything
+     * else become one hyphen, at most MAX_SLUG chars; "book" when nothing is left (e.g. a Japanese title).
+     * V19 backfills old rows with the SQL equivalent.
+     */
+    static String slugify(String title) {
+        String ascii = Normalizer.normalize(title.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD)
+                .replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+        String slug = ascii.replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        if (slug.length() > MAX_SLUG) slug = slug.substring(0, MAX_SLUG).replaceAll("-$", "");
+        return slug.isEmpty() ? "book" : slug;
+    }
+
+    /** {@code base}, or base-2, base-3... when the shop already has it (deleted books keep theirs: no URL reuse). */
+    private String freeSlug(Long shopId, String base) {
+        Set<String> taken = books.findSlugsLike(shopId, base);
+        String slug = base;
+        for (int n = 2; taken.contains(slug); n++) slug = base + "-" + n;
+        return slug;
     }
 
     /** Images dropped from the list (replaced or removed) are deleted from storage once the new list is saved. */
@@ -170,14 +211,22 @@ class BookService {
         b.setImageKeys(new ArrayList<>(r.imageKeys()));
         try {
             return toResponse(books.saveAndFlush(b));
-        } catch (DataIntegrityViolationException e) { // the other constraints are validated above: an unknown category
+        } catch (DataIntegrityViolationException e) {
+            // freeSlug checked first, so a slug clash means a concurrent create of the same title in this shop
+            if (String.valueOf(e.getMessage()).contains("uq_books_shop_slug")) {
+                throw ApiErrors.of(HttpStatus.CONFLICT, "book.slug-taken", "A book with the same title was just added");
+            }
+            // the other constraints are validated above: an unknown category
             throw ApiErrors.of(HttpStatus.BAD_REQUEST, "book.category-invalid", "Category not found");
         }
     }
 
     private Book owned(Long shopId, Long id) {
-        return books.findByIdAndShopIdAndDeletedAtIsNull(id, shopId).orElseThrow(
-                () -> ApiErrors.of(HttpStatus.NOT_FOUND, "book.not-found", "Book not found"));
+        return books.findByIdAndShopIdAndDeletedAtIsNull(id, shopId).orElseThrow(BookService::notFound);
+    }
+
+    private static ErrorResponseException notFound() {
+        return ApiErrors.of(HttpStatus.NOT_FOUND, "book.not-found", "Book not found");
     }
 
     private void checkImages(Long shopId, List<String> keys) {
@@ -208,7 +257,7 @@ class BookService {
         List<String> urls = b.getImageKeys().stream()
                 .map(k -> storage.downloadUrl(k, DOWNLOAD_TTL).toString()).toList();
         // shortcut: orderCount is always 0, fill it from the orders table once the orders module exists.
-        return new BookResponse(b.getId(), b.getTitle(), b.getAuthor(), b.getCategoryId(), b.getLanguage(),
+        return new BookResponse(b.getId(), b.getSlug(), b.getTitle(), b.getAuthor(), b.getCategoryId(), b.getLanguage(),
                 b.getDescription(), b.getStock(), b.getPrice(), b.getDiscountedPrice(), List.copyOf(b.getImageKeys()),
                 urls, b.isHidden(), 0, b.getCreatedAt());
     }
