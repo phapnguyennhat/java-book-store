@@ -110,9 +110,19 @@ public class ShopService {
     /** Only approved, unlocked shops are public; anything else looks like it does not exist. */
     @Transactional(readOnly = true)
     ShopResponse publicBySlug(String slug) {
+        Shop shop = shops.findBySlug(slug).filter(s -> !s.isLocked()).orElseThrow(ShopService::notFound);
+        ShopKyc kyc = kycs.findById(shop.getId()).filter(k -> k.getStatus() == KycStatus.APPROVED)
+                .orElseThrow(ShopService::notFound);
+        return ShopResponse.of(shop, logoUrl(shop), kyc.getReviewedAt());
+    }
+
+    /** Id of an approved, unlocked shop by slug; 404 shop.not-found otherwise. */
+    @Transactional(readOnly = true)
+    public Long storefrontShopId(String slug) {
         return shops.findBySlug(slug).filter(s -> !s.isLocked())
                 .filter(s -> kycs.findById(s.getId()).map(k -> k.getStatus() == KycStatus.APPROVED).orElse(false))
-                .map(s -> ShopResponse.of(s, logoUrl(s))).orElseThrow(ShopService::notFound);
+                .map(Shop::getId)
+                .orElseThrow(ShopService::notFound);
     }
 
     /**

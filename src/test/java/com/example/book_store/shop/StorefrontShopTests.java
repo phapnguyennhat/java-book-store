@@ -73,6 +73,43 @@ class StorefrontShopTests {
                 .andExpect(jsonPath("$.code").value("cursor.invalid"));
     }
 
+    @Test
+    void shopCategoriesListOnlyCategoriesWithVisibleBooksInOrder() throws Exception {
+        String tag = UUID.randomUUID().toString().substring(0, 8);
+        String openSlug = shop(tag + "-open", "APPROVED", false, Instant.now(), "shops/1/logo");
+        String emptySlug = shop(tag + "-empty", "APPROVED", false, Instant.now(), null);
+        String otherSlug = shop(tag + "-other", "APPROVED", false, Instant.now(), null);
+        String lockedSlug = shop(tag + "-locked", "APPROVED", true, Instant.now(), null);
+        long openId = jdbc.queryForObject("select id from shops where slug = ?", Long.class, openSlug);
+        long otherId = jdbc.queryForObject("select id from shops where slug = ?", Long.class, otherSlug);
+
+        long catFirst = category(tag + "-first", 100);
+        long catSecond = category(tag + "-second", 200);
+        long catHiddenOnly = category(tag + "-hidden", 50);
+        long catOtherShop = category(tag + "-other", 75);
+
+        book(openId, tag + "-b2", catSecond);
+        book(openId, tag + "-b1", catFirst);
+        Long hiddenId = jdbc.queryForObject("insert into books (shop_id, title, slug, author, category_id, hidden)"
+                + " values (?, ?, ?, 'A', ?, true) returning id", Long.class, openId, tag + "-h", tag + "-h", catHiddenOnly);
+        jdbc.update("insert into book_images (book_id, position, image_key) values (?, 0, 'books/1/x')", hiddenId);
+        book(otherId, tag + "-bo", catOtherShop);
+
+        mvc.perform(get("/api/shops/{slug}", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(tag + "-open"))
+                .andExpect(jsonPath("$.logoUrl").value(org.hamcrest.Matchers.startsWith("http")))
+                .andExpect(jsonPath("$.verifiedAt").isNotEmpty());
+
+        mvc.perform(get("/api/shops/{slug}/categories", openSlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].nameEn").value(contains(tag + "-first", tag + "-second")));
+        mvc.perform(get("/api/shops/{slug}/categories", emptySlug)).andExpect(status().isOk())
+                .andExpect(jsonPath("$").isEmpty());
+        mvc.perform(get("/api/shops/{slug}/categories", lockedSlug)).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("shop.not-found"));
+        mvc.perform(get("/api/shops/missing-" + tag + "/categories")).andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("shop.not-found"));
+    }
+
     /** Names of every storefront shop, slice by slice. */
     private List<String> walk(int size) throws Exception {
         List<String> names = new ArrayList<>();
@@ -89,18 +126,31 @@ class StorefrontShopTests {
         return names;
     }
 
-    private void shop(String name, String status, boolean locked, Instant reviewedAt, String logoKey) throws Exception {
+    private String shop(String name, String status, boolean locked, Instant reviewedAt, String logoKey) throws Exception {
         String email = UUID.randomUUID() + "@test.com";
         mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON).content("""
                 {"fullName":"T","email":"%s","password":"s3cret-pass","dateOfBirth":"1990-01-01","sex":"MALE"}"""
                 .formatted(email))).andExpect(status().isCreated());
+        String slug = "s" + UUID.randomUUID().toString().substring(0, 8);
         Long id = jdbc.queryForObject("insert into shops (owner_id, name, slug, phone, email, pickup_address, locked, logo_key)"
                         + " select id, ?, ?, '0900000000', 's@s.t', 'a', ?, ? from users where email = ? returning id",
-                Long.class, name, "s" + UUID.randomUUID().toString().substring(0, 8), locked, logoKey, email);
+                Long.class, name, slug, locked, logoKey, email);
         if (status.equals("DRAFT")) jdbc.update("insert into shop_kycs (shop_id, status) values (?, 'DRAFT')", id);
         else jdbc.update("insert into shop_kycs (shop_id, status, seller_type, legal_name, id_number, id_front_key, id_back_key,"
                         + " selfie_key, account_number, account_holder, submitted_at, reviewed_at)"
                         + " values (?, ?, 'INDIVIDUAL', 'L', '123456789012', 'k', 'k', 'k', '1', 'L', now(), ?)", id, status,
                 reviewedAt == null ? null : Timestamp.from(reviewedAt));
+        return slug;
+    }
+
+    private long category(String name, int position) {
+        return jdbc.queryForObject("insert into categories (name_en, name_vi, position) values (?, ?, ?) returning id",
+                Long.class, name, name + " vi", position);
+    }
+
+    private void book(long shopId, String title, long categoryId) {
+        Long id = jdbc.queryForObject("insert into books (shop_id, title, slug, author, category_id, price)"
+                + " values (?, ?, ?, 'A', ?, 100) returning id", Long.class, shopId, title, title, categoryId);
+        jdbc.update("insert into book_images (book_id, position, image_key) values (?, 0, ?)", id, "books/" + shopId + "/x");
     }
 }
