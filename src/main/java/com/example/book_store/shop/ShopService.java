@@ -207,6 +207,8 @@ public class ShopService {
         s.setPhone(r.phone());
         s.setEmail(r.email().trim().toLowerCase());
         s.setPickupAddress(r.pickupAddress().trim());
+        s.setPickupLat(r.pickupLat());
+        s.setPickupLng(r.pickupLng());
         return s;
     }
 
