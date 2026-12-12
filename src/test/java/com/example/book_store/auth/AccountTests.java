@@ -62,7 +62,7 @@ class AccountTests {
         String email = signupVerified();
         Cookie access = accessCookie(login(email, "s3cret-pass"));
         mvc.perform(post("/api/my-shop").cookie(access).contentType(MediaType.APPLICATION_JSON).content("""
-                {"name":"Ann's books","slug":"ann-%s","phone":"0901234567","email":"%s","pickupAddress":"1 Le Loi"}"""
+                {"name":"Ann's books","slug":"ann-%s","phone":"0901234567","email":"%s","pickupAddress":"1 Le Loi","pickupLat":10.77,"pickupLng":106.7}"""
                 .formatted(UUID.randomUUID().toString().substring(0, 8), email))).andExpect(status().isCreated());
 
         deleteAccount(access, "wrong-pass").andExpect(status().isBadRequest())

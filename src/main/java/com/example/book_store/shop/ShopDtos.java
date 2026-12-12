@@ -14,15 +14,18 @@ record ShopRequest(
         @Size(max = 2000) String description,
         @NotBlank @Pattern(regexp = "\\+?\\d{9,15}") String phone,
         @NotBlank @Email @Size(max = 255) String email,
-        @NotBlank @Size(max = 500) String pickupAddress) {
+        @NotBlank @Size(max = 500) String pickupAddress,
+        @NotNull @DecimalMin("-90") @DecimalMax("90") Double pickupLat,
+        @NotNull @DecimalMin("-180") @DecimalMax("180") Double pickupLng) {
 }
 
 /** The owner's view: includes the KYC state so the seller knows what to do next. */
 record MyShopResponse(Long id, String name, String slug, String description, String phone, String email,
-                      String pickupAddress, String logoUrl, KycStatus kycStatus, String rejectionReason) {
+                      String pickupAddress, Double pickupLat, Double pickupLng, // lat/lng null on shops from before the map picker
+                      String logoUrl, KycStatus kycStatus, String rejectionReason) {
     static MyShopResponse of(Shop s, ShopKyc k, String logoUrl) {
         return new MyShopResponse(s.getId(), s.getName(), s.getSlug(), s.getDescription(), s.getPhone(), s.getEmail(),
-                s.getPickupAddress(), logoUrl, k == null ? KycStatus.NOT_SUBMITTED : k.getStatus(),
+                s.getPickupAddress(), s.getPickupLat(), s.getPickupLng(), logoUrl, k == null ? KycStatus.NOT_SUBMITTED : k.getStatus(),
                 k == null ? null : k.getRejectionReason());
     }
 }

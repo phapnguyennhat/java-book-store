@@ -28,6 +28,7 @@ import static org.hamcrest.Matchers.oneOf;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -60,7 +61,13 @@ class ShopKycFlowTests {
         String shopId = JsonPath.read(json(post("/api/my-shop"), seller, shop(slug)).andExpect(status().isCreated())
                 .andExpect(header().string("Location", "/api/my-shop"))
                 .andExpect(jsonPath("$.kycStatus").value("NOT_SUBMITTED"))
+                .andExpect(jsonPath("$.pickupLat").value(10.7769)).andExpect(jsonPath("$.pickupLng").value(106.7009))
                 .andReturn().getResponse().getContentAsString(), "$.id").toString();
+        // the coordinates are a PostGIS point (x = lng, y = lat), and are required
+        assertThat(jdbc.queryForObject("SELECT ST_X(pickup_location::geometry) || ',' || ST_Y(pickup_location::geometry) FROM shops WHERE id = ?",
+                String.class, Long.valueOf(shopId))).isEqualTo("106.7009,10.7769");
+        json(put("/api/my-shop"), seller, shop(slug).replace("\"pickupLat\":10.7769,", "")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors.pickupLat").exists());
         json(post("/api/my-shop"), seller, shop("other-" + slug)).andExpect(status().isConflict());
         json(post("/api/my-shop"), login(signup()), shop(slug)).andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("This slug is already taken"))
@@ -286,7 +293,7 @@ class ShopKycFlowTests {
     private static String shop(String slug) {
         return """
                 {"name":"Nhà sách An","slug":"%s","description":"Sách cũ","phone":"0901234567",
-                 "email":"shop@test.com","pickupAddress":"1 Lê Lợi, Q1, TP.HCM"}""".formatted(slug);
+                 "email":"shop@test.com","pickupAddress":"1 Lê Lợi, Q1, TP.HCM","pickupLat":10.7769,"pickupLng":106.7009}""".formatted(slug);
     }
 
     private static String business(String licenseKey) {

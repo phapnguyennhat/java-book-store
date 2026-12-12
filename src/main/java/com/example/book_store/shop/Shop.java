@@ -23,6 +23,8 @@ class Shop {
     private String phone;
     private String email;
     private String pickupAddress;
+    private Double pickupLat; // the PostGIS pickup_location column is generated from these two
+    private Double pickupLng;
     private String logoKey;
     private boolean locked; // set by an admin: hidden from the storefront
     @Column(insertable = false, updatable = false) // DB default
