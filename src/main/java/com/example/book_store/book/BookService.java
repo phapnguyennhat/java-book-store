@@ -26,9 +26,11 @@ import java.text.Normalizer;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -39,7 +41,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-class BookService {
+public class BookService {
     static final int MAX_IMAGES = 5;
     static final long MAX_IMAGE_SIZE = 5 * 1024 * 1024;
     private static final int MAX_SLUG = 80; // column is 100: room for a -n suffix
@@ -144,6 +146,23 @@ class BookService {
         return new BookDetailResponse(b.getId(), b.getSlug(), b.getTitle(), b.getAuthor(), b.getDescription(),
                 b.getLanguage(), b.getPrice(), b.getDiscountedPrice(), b.getStock(), urls,
                 shops.summaries(List.of(b.getShopId())).get(b.getShopId()));
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<Book> storefrontBook(Long id) {
+        return books.findOnStorefrontById(false, id);
+    }
+
+    @Transactional(readOnly = true)
+    public Map<Long, Book> findAllByIds(Collection<Long> ids) {
+        if (ids.isEmpty()) return Map.of();
+        return books.findAllById(ids).stream().collect(Collectors.toMap(Book::getId, Function.identity()));
+    }
+
+    @Transactional(readOnly = true)
+    public Set<Long> storefrontBookIds(Collection<Long> ids) {
+        if (ids.isEmpty()) return Set.of();
+        return books.findOnStorefrontIds(ids);
     }
 
     private StorefrontBookResponse toStorefront(Book b, Map<Long, ShopSummary> sellers) {

@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -55,4 +56,13 @@ interface BookRepository extends JpaRepository<Book, Long> {
     /** Keyset page of the (a, c) shuffle: the books whose shuffle position is after {@code position}. */
     @Query(ON_STOREFRONT + " and " + SHUFFLED + " > :position order by " + SHUFFLED)
     List<Book> findOnStorefrontShuffled(boolean discountedOnly, long a, long c, long position, Limit limit);
+
+    @Query(ON_STOREFRONT + " and b.id = :id")
+    Optional<Book> findOnStorefrontById(boolean discountedOnly, Long id);
+
+    @Query("""
+            select b.id from Book b where b.id in :ids and b.deletedAt is null and b.hidden = false and b.imageKeys is not empty
+            and exists (select 1 from Shop s, ShopKyc k where s.id = b.shopId and k.shopId = s.id
+                        and s.locked = false and k.status = com.example.book_store.shop.KycStatus.APPROVED)""")
+    Set<Long> findOnStorefrontIds(Collection<Long> ids);
 }
